@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadastro — Sistema Marcenaria</title>
+<link rel="stylesheet" href="css/estilo.css">
+<link rel="stylesheet" href="css/layout.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+</head>
+<body>
+<div>
+  <div class="topo"><h2 id="h" style="margin:0"></h2><button class="btn" id="novo">Novo</button></div>
+  <div class="painel" id="lista"></div>
+</div>
+<dialog id="dlg"><form id="f"></form></dialog>
+<script src="js/layout.js"></script>
+<script>
+const CFG = {
+  clientes: { t: 'Clientes', c: [['nome', 'Nome', 1], ['endereco', 'Endereço'], ['telefone', 'Telefone']] },
+  arquitetos: { t: 'Arquitetos', c: [['nome', 'Nome', 1], ['telefone', 'Telefone']] },
+  colaboradores: { t: 'Colaboradores', c: [['nome', 'Nome', 1], ['telefone', 'Telefone'], ['setor', 'Setor']] }
+};
+const SETORES = ['Projeto', 'Corte', 'Laminação', 'Acabamento', 'Usinagem', 'Pré-montagem', 'Logística', 'Montagem'];
+const p = new URLSearchParams(location.search).get('p'), k = CFG[p] ? p : 'clientes', C = CFG[k];
+const $ = id => document.getElementById(id);
+let dados = [], ed = null;
+
+async function carregar() {
+  const { data, error } = await db.from(k).select('*').order('nome');
+  if (error) return alert(error.message);
+  dados = data; desenhar();
+}
+
+function desenhar() {
+  $('lista').innerHTML = dados.length
+    ? `<table><tr>${C.c.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr>${dados.map(r =>
+        `<tr>${C.c.map(c => `<td>${esc(r[c[0]])}</td>`).join('')}<td><button class="btn sec" data-e="${r.id}">Editar</button></td></tr>`).join('')}</table>`
+    : '<p>Nada cadastrado ainda. Clique em Novo.</p>';
+  document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => abrir(b.dataset.e));
+}
+
+function abrir(id) {
+  ed = id;
+  const r = dados.find(x => x.id === id) || {};
+  $('f').innerHTML = `<h2 style="font-size:1.2rem">${id ? 'Editar' : 'Novo'} — ${C.t}</h2>` +
+    C.c.map(c => `<label>${c[1]}<input name="${c[0]}" value="${esc(r[c[0]])}" ${c[2] ? 'required' : ''} ${c[0] === 'setor' ? 'list="setores"' : ''}></label>`).join('') +
+    `<datalist id="setores">${SETORES.map(s => `<option>${s}</option>`).join('')}</datalist>
+     <div style="display:flex;justify-content:space-between">
+       <button type="button" class="btn sec" id="ex" ${id ? '' : 'hidden'}>Excluir</button>
+       <span style="display:flex;gap:8px"><button type="button" class="btn sec" id="ca">Cancelar</button><button class="btn">Salvar</button></span>
+     </div>`;
+  $('ca').onclick = () => $('dlg').close();
+  $('ex').onclick = async () => {
+    if (!confirm('Excluir este cadastro?')) return;
+    const { error } = await db.from(k).delete().eq('id', ed);
+    if (error) return alert(error.message);
+    $('dlg').close(); carregar();
+  };
+  $('dlg').showModal();
+}
+
+$('f').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const o = Object.fromEntries([...new FormData(ev.target)].map(([a, b]) => [a, b.trim() || null]));
+  const { error } = ed ? await db.from(k).update(o).eq('id', ed) : await db.from(k).insert(o);
+  if (error) return alert(error.message);
+  $('dlg').close(); carregar();
+});
+$('novo').onclick = () => abrir(null);
+$('h').textContent = C.t;
+exigirLogin().then(s => s && carregar());
+</script>
+</body>
+</html>

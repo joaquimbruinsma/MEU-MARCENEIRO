@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel — Sistema Marcenaria</title>
+<link rel="stylesheet" href="css/estilo.css">
+<link rel="stylesheet" href="css/layout.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+</head>
+<body>
+<div>
+  <nav class="abas"><a class="on" href="dashboard.html">Visão geral</a><a href="cronograma.html">Cronograma</a></nav>
+  <h2 class="saud" id="saud"></h2>
+  <p class="data" id="data"></p>
+  <div class="grid" id="tiles"></div>
+  <div class="painel"><h3>Produção por etapa</h3><div id="etapas"></div></div>
+  <div class="painel"><h3>Parados há mais de 3 dias</h3><div id="parados"></div></div>
+  <div class="painel"><h3>Próximas entregas</h3><div id="entregas"></div></div>
+</div>
+<script src="js/layout.js" data-ativo="dashboard" data-titulo="Painel"></script>
+<script>
+const $ = id => document.getElementById(id);
+const h = new Date().getHours();
+$('data').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+exigirLogin().then(async s => {
+  if (!s) return;
+  $('saud').textContent = (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', ' + (PERFIL?.nome || '').split(' ')[0];
+  const [q, e, a, m] = await Promise.all([
+    db.from('quadros').select('*').order('ordem'),
+    db.from('etapas').select('*').eq('arquivada', false).order('ordem'),
+    db.from('ambientes').select('id,nome,etapa_id,data_entrega,clientes(nome)'),
+    db.from('movimentacoes').select('ambiente_id,entrou_em').is('saiu_em', null)
+  ]);
+  const Q = q.data || [], E = e.data || [], A = a.data || [];
+  const cont = id => A.filter(x => x.etapa_id === id).length;
+  const doQuadro = qd => E.filter(x => x.quadro_id === qd.id);
+  const total = qd => doQuadro(qd).reduce((n, x) => n + cont(x.id), 0);
+
+  const lentos = (m.data || []).filter(x => Date.now() - new Date(x.entrou_em) > 72 * 36e5);
+  $('tiles').innerHTML = Q.map(qd =>
+    `<a class="tile" href="kanban.html?quadro=${esc(qd.slug)}"><span>${esc(qd.nome)}</span><b>${total(qd)}</b><span>ambientes no quadro</span></a>`
+  ).join('') + `<div class="tile"><span>Parados há +3 dias</span><b>${lentos.length}</b><span>cartões para olhar</span></div>`;
+
+  const prod = Q.find(x => x.slug === 'producao');
+  const ep = prod ? doQuadro(prod) : [], max = Math.max(1, ...ep.map(x => cont(x.id)));
+  $('etapas').innerHTML = ep.map(x =>
+    `<div class="linha"><span>${esc(x.nome)}</span><div class="barra"><i style="width:${cont(x.id) / max * 100}%"></i></div><b>${cont(x.id)}</b></div>`
+  ).join('') || '<p>Sem etapas de produção.</p>';
+
+  const nomeEtapa = id => E.find(x => x.id === id), quadroDe = et => Q.find(x => x.id === et?.quadro_id);
+  const linhas = lentos.map(x => {
+    const am = A.find(y => y.id === x.ambiente_id); if (!am) return '';
+    const et = nomeEtapa(am.etapa_id), qd = quadroDe(et);
+    const d = Math.floor((Date.now() - new Date(x.entrou_em)) / 864e5);
+    return `<tr><td>${esc(am.clientes?.nome || '—')}</td><td>${esc(am.nome)}</td><td><a href="kanban.html?quadro=${esc(qd?.slug)}">${esc(qd?.nome)} · ${esc(et?.nome)}</a></td><td>${d} dias</td></tr>`;
+  }).join('');
+  $('parados').innerHTML = linhas ? `<table><tr><th>Cliente</th><th>Cartão</th><th>Lista</th><th>Parado</th></tr>${linhas}</table>` : '<p>Nenhum cartão parado. Tudo em dia.</p>';
+
+  const ult = Q.length ? E.filter(x => x.quadro_id === Q[Q.length - 1].id).sort((x, y) => y.ordem - x.ordem)[0] : null;
+  const hojeIso = new Date().toLocaleDateString('sv-SE');
+  const ent = A.filter(x => x.data_entrega && x.etapa_id !== ult?.id).sort((x, y) => x.data_entrega.localeCompare(y.data_entrega)).slice(0, 8);
+  $('entregas').innerHTML = ent.length ? `<table><tr><th>Entrega</th><th>Cliente</th><th>Cartão</th><th>Situação</th></tr>${ent.map(x => {
+    const dias = Math.round((new Date(x.data_entrega + 'T12:00') - new Date(hojeIso + 'T12:00')) / 864e5);
+    const sit = dias < 0 ? `<b style="color:#b3261e">${-dias} dia(s) em atraso</b>` : dias === 0 ? '<b>Hoje</b>' : `em ${dias} dia(s)`;
+    return `<tr><td>${new Date(x.data_entrega + 'T12:00').toLocaleDateString('pt-BR')}</td><td>${esc(x.clientes?.nome || '—')}</td><td>${esc(x.nome)}</td><td>${sit}</td></tr>`;
+  }).join('')}</table>` : '<p>Nenhuma data de entrega cadastrada ainda.</p>';
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanban — Sistema Marcenaria</title>
+<link rel="stylesheet" href="css/estilo.css">
+<link rel="stylesheet" href="css/kanban-trello.css">
+<link rel="stylesheet" href="css/cartao.css">
+<link rel="stylesheet" href="css/layout.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+</head>
+<body class="trello">
+<nav class="abas" id="abas"></nav>
+<div id="colunas"></div>
+
+<dialog id="dlg">
+  <form id="formCartao">
+    <h2 id="tituloDlg" style="font-size:1.2rem">Cartão</h2>
+    <label>Cliente<select name="cliente" id="selCliente"></select></label>
+    <label>Ambiente<input name="nome" placeholder="Ex.: Cozinha" required></label>
+    <label>Arquiteto<select name="arquiteto" id="selArq"></select></label>
+    <label>Responsável<select name="responsavel" id="selResp"></select></label>
+    <label>Número de peças<input name="pecas" type="number" min="0" step="1" inputmode="numeric"></label>
+    <label>Data de entrega<input name="entrega" type="date"></label>
+    <label>Lista<select name="lista" id="lista"></select></label>
+    <label>Observações<textarea name="obs"></textarea></label>
+    <div id="historico"></div>
+    <p style="font-size:.8rem;margin:0 0 12px">Não achou? Cadastre em <a href="cadastro.html?p=clientes">Clientes</a>, <a href="cadastro.html?p=arquitetos">Arquitetos</a> ou <a href="cadastro.html?p=colaboradores">Colaboradores</a>.</p>
+    <div style="display:flex;gap:8px;justify-content:space-between">
+      <button type="button" class="btn sec" id="excluir">Excluir</button>
+      <span style="display:flex;gap:8px">
+        <button type="button" class="btn sec" onclick="document.getElementById('dlg').close()">Cancelar</button>
+        <button class="btn">Salvar</button>
+      </span>
+    </div>
+  </form>
+</dialog>
+<script src="js/layout.js" data-ativo="kanban" data-titulo="Kanban"></script>
+<script src="js/kanban.js"></script>
+</body>
+</html>

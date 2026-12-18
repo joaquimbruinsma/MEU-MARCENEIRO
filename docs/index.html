@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrar — Sistema Marcenaria</title>
+<link rel="stylesheet" href="css/estilo.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+</head>
+<body>
+<form class="login" id="form">
+  <h2>Sistema Marcenaria</h2>
+  <label for="email">E-mail</label>
+  <input id="email" type="email" required autocomplete="username">
+  <label for="senha">Senha</label>
+  <input id="senha" type="password" required autocomplete="current-password">
+  <p class="erro" id="erro"></p>
+  <button class="btn" style="width:100%">Entrar</button>
+</form>
+<script>
+db.auth.getSession().then(({ data }) => { if (data.session) location.href = 'dashboard.html'; });
+document.getElementById('form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const { error } = await db.auth.signInWithPassword({
+    email: document.getElementById('email').value,
+    password: document.getElementById('senha').value
+  });
+  if (error) document.getElementById('erro').textContent = 'E-mail ou senha incorretos.';
+  else location.href = 'dashboard.html';
+});
+</script>
+</body>
+</html>

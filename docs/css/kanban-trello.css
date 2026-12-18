@@ -1,0 +1,19 @@
+body.trello{background:linear-gradient(160deg,#2c6d67,#15302f);min-height:100vh}
+.trello main{max-width:none}
+.trello .abas a{background:rgba(255,255,255,.18);border:0;color:#fff}
+.trello .abas a.on{background:#fff;color:var(--tinta)}
+.trello #colunas{padding-bottom:16px}
+.trello .col{flex:0 0 272px;width:272px;background:#f1f2f4;border-radius:12px;padding:8px;min-height:0}
+.cab{display:flex;align-items:center;gap:4px;padding:0 0 8px}
+.nome-lista{flex:1;min-width:0;margin:0;padding:6px 8px;font-weight:600;border:2px solid transparent;background:transparent;border-radius:6px}
+.nome-lista:focus{background:#fff;border-color:var(--fita)}
+.cab span{color:#5b6b69;font-size:.82rem}
+.mini{background:none;border:0;cursor:pointer;color:#5b6b69;font-size:1rem;padding:4px 8px;border-radius:4px}
+.mini:hover{background:#dcdfe4}
+.trello .card{border:0;border-radius:8px;box-shadow:0 1px 1px rgba(9,30,66,.25);cursor:pointer}
+.trello .card:hover{background:#f7f8f9}
+.etq{display:inline-block;background:#d7ebe8;color:var(--fita);font-size:.72rem;border-radius:3px;padding:1px 7px;margin-top:4px}
+.novo input{margin:4px 0 0;background:transparent;border:2px solid transparent;padding:8px;cursor:pointer}
+.novo input:focus{background:#fff;border-color:var(--fita);cursor:text}
+.trello .col.nova{background:rgba(255,255,255,.22);padding:4px}
+.add{width:100%;background:none;border:0;color:#fff;padding:10px;text-align:left;cursor:pointer;font:inherit}

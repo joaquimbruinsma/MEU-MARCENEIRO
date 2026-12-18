@@ -1,0 +1,11 @@
+.gantt{background:#fff;border:1px solid var(--linha);border-radius:6px;overflow:auto;margin-top:12px}
+.g-row{display:flex;align-items:center;height:34px;border-bottom:1px solid var(--linha);min-width:930px}
+.g-nome{flex:0 0 220px;padding:0 10px;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:sticky;left:0;background:#fff;z-index:3}
+.g-trilho{position:relative;flex:1;min-width:700px;height:100%}
+.g-barra{position:absolute;top:8px;height:18px;border-radius:3px;min-width:4px}
+.g-eixo .g-trilho span{position:absolute;top:9px;font-size:.72rem;color:#5b6b69;transform:translateX(-50%)}
+.g-hoje{position:absolute;top:0;bottom:0;width:2px;background:#b7791f;z-index:2}
+.leg{display:flex;gap:18px;font-size:.85rem;margin:12px 0 0}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.g-entrega{position:absolute;top:11px;width:12px;height:12px;margin-left:-6px;background:#1c2a2b;transform:rotate(45deg);border-radius:2px;z-index:2}
+.g-entrega.atraso{background:#b3261e}

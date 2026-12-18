@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cronograma — Sistema Marcenaria</title>
+<link rel="stylesheet" href="css/estilo.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/cronograma.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+</head>
+<body>
+<div>
+  <nav class="abas"><a href="dashboard.html">Visão geral</a><a class="on" href="cronograma.html">Cronograma</a></nav>
+  <div class="topo">
+    <h2 style="margin:0">Cronograma</h2>
+    <label style="display:flex;gap:8px;align-items:center;margin:0">Período
+      <select id="dias" style="width:auto;margin:0"><option value="30">30 dias</option><option value="45" selected>45 dias</option><option value="90">90 dias</option></select>
+    </label>
+  </div>
+  <div class="leg" id="leg"></div>
+  <div class="gantt" id="gantt"></div>
+</div>
+<script src="js/layout.js" data-ativo="dashboard" data-titulo="Cronograma"></script>
+<script>
+const COR = { projeto: '#6fb3aa', producao: '#1f5c57', instalacao: '#b08a55' };
+const $ = id => document.getElementById(id);
+let Q = [], E = [], A = [], M = [];
+const dur = (a, b) => {
+  const m = Math.max(0, Math.floor((new Date(b || Date.now()) - new Date(a)) / 6e4));
+  if (m < 60) return m + ' min';
+  const h = Math.floor(m / 60);
+  return h < 24 ? h + ' h' : Math.floor(h / 24) + ' d ' + (h % 24) + ' h';
+};
+const dm = d => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+
+async function carregar() {
+  const r = await Promise.all([
+    db.from('quadros').select('id,nome,slug').order('ordem'),
+    db.from('etapas').select('id,nome,quadro_id,ordem'),
+    db.from('ambientes').select('id,nome,etapa_id,data_entrega,clientes(nome)'),
+    db.from('movimentacoes').select('ambiente_id,etapa_id,entrou_em,saiu_em').order('entrou_em')
+  ]);
+  const falha = r.find(x => x.error);
+  if (falha) return alert(falha.error.message);
+  [Q, E, A, M] = r.map(x => x.data);
+  $('leg').innerHTML = Q.map(q => `<span><i style="background:${COR[q.slug] || '#999'}"></i>${esc(q.nome)}</span>`).join('') +
+    '<span><i style="background:#1c2a2b;transform:rotate(45deg)"></i>Entrega</span><span><i style="background:#b3261e;transform:rotate(45deg)"></i>Entrega atrasada</span>';
+  desenhar();
+}
+
+function desenhar() {
+  const ult = (() => { const q = Q[Q.length - 1]; return E.filter(e => e.quadro_id === q?.id).sort((x, y) => y.ordem - x.ordem)[0]; })();
+  const N = +$('dias').value, hoje0 = new Date(); hoje0.setHours(24, 0, 0, 0);
+  const ini = new Date(hoje0 - N * 864e5);
+  const entregas = A.filter(a => a.data_entrega && a.etapa_id !== ult?.id).map(a => +new Date(a.data_entrega + 'T12:00'));
+  const fim = new Date(Math.min(Math.max(+hoje0, ...entregas) + 864e5, +hoje0 + 180 * 864e5)), T = fim - ini;
+  const D = Math.round(T / 864e5), larg = Math.max(700, D * 12);
+  const pos = d => (Math.min(Math.max(new Date(d), ini), fim) - ini) / T * 100;
+  const grade = `background:repeating-linear-gradient(90deg,#e3e9e7 0,#e3e9e7 1px,transparent 1px,transparent ${7 / D * 100}%)`;
+  const hoje = `<i class="g-hoje" style="left:${pos(Date.now())}%"></i>`;
+  const marcador = a => {
+    if (!a.data_entrega) return '';
+    const d = new Date(a.data_entrega + 'T12:00'), atraso = a.etapa_id !== ult?.id && d < new Date(new Date().setHours(0, 0, 0, 0));
+    return `<i class="g-entrega${atraso ? ' atraso' : ''}" style="left:${pos(d)}%" title="Entrega: ${d.toLocaleDateString('pt-BR')}"></i>`;
+  };
+
+  const por = {};
+  M.forEach(m => (por[m.ambiente_id] ||= []).push(m));
+  const linhas = A.filter(a => (por[a.id] || []).some(m => new Date(m.saiu_em || Date.now()) >= ini))
+    .sort((x, y) => new Date(por[x.id][0].entrou_em) - new Date(por[y.id][0].entrou_em));
+
+  let ticks = '';
+  for (let i = 0; i <= D; i += 7) ticks += `<span style="left:${i / D * 100}%">${dm(new Date(+ini + i * 864e5))}</span>`;
+  const eixo = `<div class="g-row g-eixo" style="min-width:${larg + 220}px"><div class="g-nome"></div><div class="g-trilho" style="min-width:${larg}px">${ticks}</div></div>`;
+
+  const corpo = linhas.map(a => {
+    const barras = por[a.id].map(m => {
+      const e = E.find(x => x.id === m.etapa_id), q = Q.find(x => x.id === e?.quadro_id);
+      const l = pos(m.entrou_em), w = pos(m.saiu_em || Date.now()) - l;
+      if (w <= 0) return '';
+      return `<div class="g-barra" style="left:${l}%;width:${w}%;background:${COR[q?.slug] || '#999'}" title="${esc(q?.nome)} · ${esc(e?.nome)} — ${dur(m.entrou_em, m.saiu_em)}"></div>`;
+    }).join('');
+    return `<div class="g-row" style="min-width:${larg + 220}px"><div class="g-nome"><b>${esc(a.clientes?.nome || 'Sem cliente')}</b> | ${esc(a.nome)}</div><div class="g-trilho" style="${grade};min-width:${larg}px">${barras}${hoje}${marcador(a)}</div></div>`;
+  }).join('');
+
+  $('gantt').innerHTML = eixo + (corpo || '<p style="padding:18px">Ainda não há movimentações neste período. Crie ou mova cartões no Kanban e eles aparecem aqui.</p>');
+}
+
+$('dias').addEventListener('change', desenhar);
+exigirLogin().then(s => s && carregar());
+</script>
+</body>
+</html>
