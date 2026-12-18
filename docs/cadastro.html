@@ -3,75 +3,128 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cadastro — Sistema Marcenaria</title>
+<title>Cadastros Gerais — Meu Marceneiro</title>
 <link rel="stylesheet" href="css/estilo.css">
 <link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/tema.css">
+<style>
+.dois{display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start}
+.dois .painel{margin:0}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--linha);border-radius:6px;margin-bottom:8px}
+.item small{display:block;color:#5b6470}
+.item .btn{padding:5px 10px;font-size:.8rem}
+.prev{padding:14px;border:1px solid var(--linha);border-radius:6px;margin-bottom:12px;background:#fff}
+.prev.escuro{background:#101010}
+.prev img{display:block;max-width:100%;max-height:220px;margin:auto}
+@media(max-width:900px){.dois{grid-template-columns:1fr!important}}
+</style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="js/config.js"></script>
 <script src="js/auth.js"></script>
 </head>
 <body>
 <div>
-  <div class="topo"><h2 id="h" style="margin:0"></h2><button class="btn" id="novo">Novo</button></div>
-  <div class="painel" id="lista"></div>
+  <nav class="abas" id="abas"></nav>
+  <div id="conteudo"></div>
 </div>
-<dialog id="dlg"><form id="f"></form></dialog>
-<script src="js/layout.js"></script>
+<script src="js/layout.js" data-ativo="cadastros" data-titulo="Cadastros Gerais"></script>
 <script>
 const CFG = {
-  clientes: { t: 'Clientes', c: [['nome', 'Nome', 1], ['endereco', 'Endereço'], ['telefone', 'Telefone']] },
-  arquitetos: { t: 'Arquitetos', c: [['nome', 'Nome', 1], ['telefone', 'Telefone']] },
-  colaboradores: { t: 'Colaboradores', c: [['nome', 'Nome', 1], ['telefone', 'Telefone'], ['setor', 'Setor']] }
+  clientes: { t: 'Cliente', tt: 'Clientes', c: [['nome', 'Nome', 1], ['endereco', 'Endereço'], ['telefone', 'Telefone']], sub: ['telefone', 'endereco'] },
+  arquitetos: { t: 'Arquiteto', tt: 'Arquitetos', c: [['nome', 'Nome', 1], ['telefone', 'Telefone']], sub: ['telefone'] },
+  colaboradores: { t: 'Colaborador', tt: 'Colaboradores', c: [['nome', 'Nome', 1], ['telefone', 'Telefone'], ['setor', 'Setor']], sub: ['setor', 'telefone'] }
 };
 const SETORES = ['Projeto', 'Corte', 'Laminação', 'Acabamento', 'Usinagem', 'Pré-montagem', 'Logística', 'Montagem'];
-const p = new URLSearchParams(location.search).get('p'), k = CFG[p] ? p : 'clientes', C = CFG[k];
-const $ = id => document.getElementById(id);
+const param = new URLSearchParams(location.search).get('p');
+const k = (CFG[param] || param === 'empresa') ? param : 'clientes';
+const C = CFG[k], $ = id => document.getElementById(id);
 let dados = [], ed = null;
 
+$('abas').innerHTML = [...Object.keys(CFG), 'empresa'].map(x =>
+  `<a href="cadastro.html?p=${x}" class="${x === k ? 'on' : ''}">${x === 'empresa' ? 'Empresa e logo' : CFG[x].tt}</a>`).join('');
+
 async function carregar() {
+  $('conteudo').innerHTML = `<div class="dois"><div class="painel"><input id="busca" placeholder="Buscar pelo nome…" style="margin:0 0 12px"><div id="itens"></div></div><form class="painel" id="form"></form></div>`;
+  $('busca').oninput = lista;
+  $('form').addEventListener('submit', salvar);
+  await recarregar(); formulario(null);
+}
+async function recarregar() {
   const { data, error } = await db.from(k).select('*').order('nome');
   if (error) return alert(error.message);
-  dados = data; desenhar();
+  dados = data; lista();
 }
-
-function desenhar() {
-  $('lista').innerHTML = dados.length
-    ? `<table><tr>${C.c.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr>${dados.map(r =>
-        `<tr>${C.c.map(c => `<td>${esc(r[c[0]])}</td>`).join('')}<td><button class="btn sec" data-e="${r.id}">Editar</button></td></tr>`).join('')}</table>`
-    : '<p>Nada cadastrado ainda. Clique em Novo.</p>';
-  document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => abrir(b.dataset.e));
+function lista() {
+  const q = ($('busca').value || '').toLowerCase();
+  $('itens').innerHTML = dados.filter(r => r.nome.toLowerCase().includes(q)).map(r =>
+    `<div class="item"><div><b>${esc(r.nome)}</b><small>${C.sub.map(f => esc(r[f])).filter(Boolean).join(' · ')}</small></div>
+     <div><button class="btn sec" data-e="${r.id}">Editar</button> <button class="btn sec" data-x="${r.id}">Excluir</button></div></div>`).join('') || '<p>Nada cadastrado ainda.</p>';
+  document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => formulario(b.dataset.e));
+  document.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => {
+    if (!confirm('Excluir este cadastro?')) return;
+    const { error } = await db.from(k).delete().eq('id', b.dataset.x);
+    if (error) return alert(error.message);
+    if (ed === b.dataset.x) formulario(null);
+    recarregar();
+  });
 }
-
-function abrir(id) {
+function formulario(id) {
   ed = id;
   const r = dados.find(x => x.id === id) || {};
-  $('f').innerHTML = `<h2 style="font-size:1.2rem">${id ? 'Editar' : 'Novo'} — ${C.t}</h2>` +
+  $('form').innerHTML = `<h3>${id ? 'Editar' : 'Adicionar'} ${C.t.toLowerCase()}</h3>` +
     C.c.map(c => `<label>${c[1]}<input name="${c[0]}" value="${esc(r[c[0]])}" ${c[2] ? 'required' : ''} ${c[0] === 'setor' ? 'list="setores"' : ''}></label>`).join('') +
     `<datalist id="setores">${SETORES.map(s => `<option>${s}</option>`).join('')}</datalist>
-     <div style="display:flex;justify-content:space-between">
-       <button type="button" class="btn sec" id="ex" ${id ? '' : 'hidden'}>Excluir</button>
-       <span style="display:flex;gap:8px"><button type="button" class="btn sec" id="ca">Cancelar</button><button class="btn">Salvar</button></span>
-     </div>`;
-  $('ca').onclick = () => $('dlg').close();
-  $('ex').onclick = async () => {
-    if (!confirm('Excluir este cadastro?')) return;
-    const { error } = await db.from(k).delete().eq('id', ed);
-    if (error) return alert(error.message);
-    $('dlg').close(); carregar();
-  };
-  $('dlg').showModal();
+     <button class="btn" style="width:100%">${id ? 'Salvar' : 'Adicionar'}</button>
+     ${id ? '<button type="button" class="btn sec" id="cancelar" style="width:100%;margin-top:8px">Cancelar</button>' : ''}`;
+  if (id) $('cancelar').onclick = () => formulario(null);
 }
-
-$('f').addEventListener('submit', async ev => {
+async function salvar(ev) {
   ev.preventDefault();
   const o = Object.fromEntries([...new FormData(ev.target)].map(([a, b]) => [a, b.trim() || null]));
   const { error } = ed ? await db.from(k).update(o).eq('id', ed) : await db.from(k).insert(o);
   if (error) return alert(error.message);
-  $('dlg').close(); carregar();
+  await recarregar(); formulario(null);
+}
+
+// ---- aba Empresa e logo ----
+const lerImagem = (file, fundo) => new Promise((ok, falha) => {
+  const r = new FileReader();
+  r.onload = () => {
+    const i = new Image();
+    i.onload = () => {
+      const e = Math.min(1, 800 / i.width), c = document.createElement('canvas');
+      c.width = Math.round(i.width * e); c.height = Math.round(i.height * e);
+      const x = c.getContext('2d'); x.fillStyle = fundo; x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(i, 0, 0, c.width, c.height);
+      ok(c.toDataURL('image/jpeg', 0.9));
+    };
+    i.onerror = falha; i.src = r.result;
+  };
+  r.onerror = falha; r.readAsDataURL(file);
 });
-$('novo').onclick = () => abrir(null);
-$('h').textContent = C.t;
-exigirLogin().then(s => s && carregar());
+async function gravarLogo(tipo, url) {
+  const { data: e } = await db.from('empresas').select('id').limit(1);
+  const { data, error } = await db.from('empresas').update({ ['logo_' + tipo]: url }).eq('id', e[0].id).select('id');
+  if (error) return alert(error.message);
+  if (!data.length) return alert('Só o administrador pode alterar a logo.');
+  location.reload();
+}
+async function empresa() {
+  const { data } = await db.from('empresas').select('nome,logo_escuro,logo_claro').limit(1);
+  const e = data?.[0] || {};
+  $('conteudo').innerHTML = `<div class="dois" style="grid-template-columns:1fr 1fr">${['escuro', 'claro'].map(t => `
+    <div class="painel"><h3>Logo para fundo ${t}</h3>
+      <div class="prev ${t}"><img alt="Logo ${t}" src="${e['logo_' + t] || (t === 'escuro' ? 'img/logo-escuro.jpg' : 'img/logo.jpg')}"></div>
+      <input type="file" accept="image/png,image/jpeg" data-logo="${t}">
+      <button class="btn sec" data-padrao="${t}">Voltar ao padrão</button></div>`).join('')}</div>
+    <p style="color:#5b6470">Use PNG ou JPG. A logo para fundo escuro aparece no menu lateral. A tela de login usa o arquivo <b>img/logo-escuro.jpg</b> do site.</p>`;
+  document.querySelectorAll('[data-logo]').forEach(i => i.onchange = async () => {
+    if (i.files[0]) gravarLogo(i.dataset.logo, await lerImagem(i.files[0], i.dataset.logo === 'escuro' ? '#101010' : '#ffffff'));
+  });
+  document.querySelectorAll('[data-padrao]').forEach(b => b.onclick = () => gravarLogo(b.dataset.padrao, null));
+}
+
+exigirLogin().then(s => s && (k === 'empresa' ? empresa() : carregar()));
 </script>
 </body>
 </html>

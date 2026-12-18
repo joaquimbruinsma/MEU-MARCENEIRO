@@ -3,25 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Entrar — Sistema Marcenaria</title>
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
-<link rel="stylesheet" href="css/estilo.css">
+<title>Entrar — Meu Marceneiro</title>
+<link rel="stylesheet" href="css/login.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="js/config.js"></script>
 <script src="js/auth.js"></script>
 </head>
-<body>
-<form class="login" id="form">
-  <h2>Sistema Marcenaria</h2>
-  <label for="email">E-mail</label>
-  <input id="email" type="email" required autocomplete="username">
-  <label for="senha">Senha</label>
-  <input id="senha" type="password" required autocomplete="current-password">
-  <p class="erro" id="erro"></p>
-  <button class="btn" style="width:100%">Entrar</button>
-</form>
+<body class="login-pg">
+<section class="lado">
+  <img src="img/logo-escuro.jpg" alt="Meu Marceneiro — sistema para marcenaria">
+  <p>Controle de produção para marcenarias.</p>
+</section>
+<section class="form-lado">
+  <form id="form">
+    <h1>Entrar</h1>
+    <p class="sub">Use o e-mail e a senha cadastrados.</p>
+    <label for="email">E-mail</label>
+    <input id="email" type="email" required autocomplete="username">
+    <label for="senha">Senha</label>
+    <input id="senha" type="password" required autocomplete="current-password">
+    <p class="erro" id="erro"></p>
+    <button>Entrar</button>
+  </form>
+</section>
 <script>
 db.auth.getSession().then(({ data }) => { if (data.session) location.href = 'dashboard.html'; });
 document.getElementById('form').addEventListener('submit', async ev => {

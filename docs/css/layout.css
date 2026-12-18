@@ -26,3 +26,12 @@ td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--linha)}
 td a{color:var(--fita)}
 .vazio{background:#fff;border:1px solid var(--linha);border-radius:6px;padding:28px}
 @media(max-width:760px){.app{flex-direction:column}.menu{flex:none;width:auto;flex-direction:row;overflow-x:auto;padding:8px}.marca{display:none}.menu a{white-space:nowrap}}
+.marca img{display:block;width:100%;max-height:150px;object-fit:contain;mix-blend-mode:lighten}
+.marca{padding:0 0 14px}
+.vao{flex:1}
+body.tv{padding:16px}
+body.tv.trello{background:linear-gradient(160deg,#2e3644,#101010)}
+body.tv .abas,body.tv .nova,body.tv .novo-btn,body.tv [data-remover],body.tv .topo{display:none!important}
+body.tv .card,body.tv .nome-lista{pointer-events:none}
+body.tv #colunas{zoom:1.15}
+@media(max-width:760px){.vao{display:none}}

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estoque de materiais — Meu Marceneiro</title>
+<link rel="stylesheet" href="css/estilo.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/tema.css">
+<style>
+.barra-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.rolagem{overflow:auto;max-height:68vh;background:#fff;border:1px solid var(--linha);border-radius:6px}
+.plan{border-collapse:collapse;font-size:.85rem}
+.plan td{border:1px solid var(--linha);padding:5px 9px;min-width:100px;height:30px}
+.plan tr:first-child td{font-weight:600;background:#eef0f4;position:sticky;top:0}
+.plan td:focus{outline:2px solid var(--fita);outline-offset:-2px}
+#status{color:#5b6470;font-size:.85rem}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+</head>
+<body>
+<div>
+  <div class="barra-f">
+    <label class="btn" style="margin:0;cursor:pointer">Enviar planilha<input id="arq" type="file" accept=".xlsx,.xls,.csv" hidden></label>
+    <button class="btn sec" id="baixar">Baixar planilha (.xlsx)</button>
+    <button class="btn sec" id="linha">Adicionar linha</button>
+    <button class="btn" id="salvar">Salvar alterações</button>
+    <span id="status"></span>
+  </div>
+  <div class="rolagem"><table class="plan" id="plan"></table></div>
+  <p style="color:#5b6470;font-size:.85rem">Clique numa célula para editar. A primeira linha é o cabeçalho. Ao enviar uma planilha, ela substitui a tabela atual (é lida a primeira aba).</p>
+</div>
+<script src="js/layout.js" data-ativo="estoque" data-titulo="Estoque de materiais"></script>
+<script>
+const COLS = ['Código', 'Material', 'Unidade', 'Quantidade', 'Estoque mínimo', 'Fornecedor', 'Observações'];
+const $ = id => document.getElementById(id);
+let rows = [];
+
+const norm = r => { const n = Math.max(1, ...r.map(x => x.length)); return r.map(x => Array.from({ length: n }, (_, i) => x[i] ?? '')); };
+const desenhar = () => { $('plan').innerHTML = rows.map(r => `<tr>${r.map(c => `<td contenteditable>${esc(c)}</td>`).join('')}</tr>`).join(''); };
+const ler = () => [...$('plan').rows].map(tr => [...tr.cells].map(td => td.textContent));
+const num = v => /^(-?[1-9]\d*|0)([.,]\d+)?$/.test(v.trim()) ? Number(v.trim().replace(',', '.')) : v;
+
+async function carregar() {
+  const { data, error } = await db.from('estoque_planilha').select('dados').limit(1);
+  if (error) return alert(error.message);
+  const d = data?.[0]?.dados;
+  rows = d?.length ? norm(d) : norm([COLS, ...Array.from({ length: 8 }, () => [])]);
+  desenhar();
+}
+async function salvar() {
+  rows = norm(ler());
+  const { data: ex } = await db.from('estoque_planilha').select('empresa_id').limit(1);
+  const campos = { dados: rows, atualizado_em: new Date().toISOString() };
+  const { error } = ex?.length ? await db.from('estoque_planilha').update(campos).eq('empresa_id', ex[0].empresa_id) : await db.from('estoque_planilha').insert(campos);
+  $('status').textContent = error ? 'Erro ao salvar: ' + error.message : 'Salvo às ' + new Date().toLocaleTimeString('pt-BR');
+}
+
+$('salvar').onclick = salvar;
+$('linha').onclick = () => { rows = norm(ler()); rows.push(rows[0].map(() => '')); desenhar(); };
+$('baixar').onclick = () => {
+  const ws = XLSX.utils.aoa_to_sheet(ler().map(r => r.map(num)));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Estoque');
+  XLSX.writeFile(wb, 'estoque-de-materiais.xlsx');
+};
+$('arq').onchange = async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  try {
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    rows = norm(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }).map(r => r.map(String)));
+    desenhar(); await salvar();
+  } catch (e) { alert('Não consegui ler esse arquivo: ' + e.message); }
+  ev.target.value = '';
+};
+exigirLogin().then(s => s && carregar());
+</script>
+</body>
+</html>

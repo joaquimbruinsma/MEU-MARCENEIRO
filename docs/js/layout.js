@@ -1,28 +1,31 @@
-// Menu lateral + barra superior. Cada página só inclui este script (com data-ativo e data-titulo) no fim do <body>.
+// Menu lateral + barra superior. Cada página inclui este script (data-ativo / data-titulo) no fim do <body>.
 (function () {
-  const MENU = [
+  const s = document.currentScript;
+  if (new URLSearchParams(location.search).has('tv')) { document.body.classList.add('tv'); return; } // modo TV: sem menu
+  const TOPO = [
     ['dashboard', 'Painel', 'dashboard.html'],
     ['kanban', 'Kanban', 'kanban.html'],
-    ['clientes', 'Clientes', 'cadastro.html?p=clientes'],
-    ['arquitetos', 'Arquitetos', 'cadastro.html?p=arquitetos'],
-    ['colaboradores', 'Colaboradores', 'cadastro.html?p=colaboradores'],
-    ['estoque', 'Estoque de materiais', 'em-breve.html?p=estoque'],
     ['calendario', 'Calendário', 'em-breve.html?p=calendario'],
+    ['estoque', 'Estoque de materiais', 'estoque.html'],
     ['relatorios', 'Relatórios', 'em-breve.html?p=relatorios'],
+    ['tv', 'Modo TV', 'tv.html']
+  ];
+  const FIM = [
+    ['cadastros', 'Cadastros Gerais', 'cadastro.html'],
     ['config', 'Configurações', 'em-breve.html?p=config']
   ];
-  const s = document.currentScript;
   const ativo = s.dataset.ativo || new URLSearchParams(location.search).get('p');
-  const item = MENU.find(m => m[0] === ativo);
+  const item = [...TOPO, ...FIM].find(m => m[0] === ativo);
   window.TITULO = s.dataset.titulo || (item ? item[1] : '');
+  const link = m => `<a href="${m[2]}" class="${m[0] === ativo ? 'on' : ''}">${m[1]}</a>`;
 
   const conteudo = [...document.body.children].filter(e => !['SCRIPT', 'DIALOG'].includes(e.tagName));
   const app = document.createElement('div');
   app.className = 'app';
   app.innerHTML = `
     <aside class="menu">
-      <div class="marca"><span class="logo" id="logo">M</span><span id="empresa">Marcenaria</span></div>
-      ${MENU.map(m => `<a href="${m[2]}" class="${m[0] === ativo ? 'on' : ''}">${m[1]}</a>`).join('')}
+      <div class="marca"><img id="logoImg" src="img/logo-escuro.jpg" alt="Meu Marceneiro"></div>
+      ${TOPO.map(link).join('')}<div class="vao"></div>${FIM.map(link).join('')}
     </aside>
     <div class="conteudo">
       <div class="topo-app"><h1>${window.TITULO}</h1>
@@ -37,10 +40,8 @@
     const nome = perfil?.nome || '';
     document.getElementById('usuario').textContent = nome;
     document.getElementById('av').textContent = nome.split(' ').map(x => x[0]).slice(0, 2).join('').toUpperCase();
-    const { data } = await db.from('empresas').select('nome').limit(1);
-    if (data?.[0]) {
-      document.getElementById('empresa').textContent = data[0].nome;
-      document.getElementById('logo').textContent = data[0].nome[0];
-    }
+    const { data } = await db.from('empresas').select('nome,logo_escuro').limit(1);
+    const e = data?.[0];
+    if (e?.logo_escuro) { const i = document.getElementById('logoImg'); i.src = e.logo_escuro; i.alt = e.nome; }
   };
 })();

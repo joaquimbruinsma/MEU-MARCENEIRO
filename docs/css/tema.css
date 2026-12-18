@@ -1,0 +1,7 @@
+/* Cores da marca: grafite, prata e azul-ardósia */
+:root{--fita:#3b4a63;--fundo-esc:#101010;--chapa:#eceef1;--tinta:#16181d;--linha:#d3d7de}
+.menu{background:#101010}
+.menu a:hover{background:#1c1f26}
+.menu a.on{background:#262b36;border-left-color:#aab4c8}
+body.trello .pagina{background:linear-gradient(160deg,#2e3644,#101010)}
+.etq{background:#dfe4ee}
