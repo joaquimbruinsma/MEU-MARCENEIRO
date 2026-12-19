@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relatórios — Meu Marceneiro</title>
+<link rel="stylesheet" href="css/estilo.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/tema.css">
+<style>
+.filtros{display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin-bottom:6px}
+.filtros label{margin:0;font-size:.8rem;color:#5b6470}
+.filtros select{width:auto;margin:4px 0 0;min-width:150px}
+.rel td.n,.rel th.n{text-align:right;white-space:nowrap}
+.rel .gq td{background:#f1f3f6;font-weight:600}
+.bar{background:#e3e6ea;border-radius:3px;height:10px;min-width:120px}
+.bar i{display:block;height:100%;background:var(--fita);border-radius:3px}
+.nota{color:#5b6470;font-size:.85rem}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/tempo.js"></script>
+</head>
+<body>
+<div>
+  <div class="filtros">
+    <label>Quadro<br><select id="fq"></select></label>
+    <label>Período<br><select id="fp"><option value="30">Últimos 30 dias</option><option value="90" selected>Últimos 90 dias</option><option value="365">Último ano</option><option value="0">Tudo</option></select></label>
+    <label>Tipo de tempo<br><select id="ft"><option value="util">Horário de trabalho</option><option value="corrido">Tempo corrido</option></select></label>
+  </div>
+  <div class="grid" id="tiles" style="margin-top:14px"></div>
+  <div class="painel"><h3>Tempo médio por etapa</h3><div id="etapas"></div></div>
+  <div class="painel"><h3>Tempo por ambiente (para comparar projetos)</h3><div id="cartoes"></div></div>
+  <p class="nota">Etapas: só passagens já concluídas dentro do período. Ambientes: soma das passagens, incluindo a lista em que o cartão está agora. “Min/peça” usa o número de peças informado no cartão.</p>
+</div>
+<script src="js/layout.js" data-ativo="relatorios" data-titulo="Relatórios"></script>
+<script>
+const $ = id => document.getElementById(id);
+let Q = [], E = [], A = [], M = [];
+
+async function carregar() {
+  const r = await Promise.all([
+    db.from('quadros').select('id,nome').order('ordem'),
+    db.from('etapas').select('id,nome,quadro_id,ordem,arquivada'),
+    db.from('ambientes').select('id,nome,qtd_pecas,data_entrega,etapa_id,clientes(nome)'),
+    db.from('movimentacoes').select('ambiente_id,etapa_id,entrou_em,saiu_em')
+  ]);
+  const f = r.find(x => x.error);
+  if (f) return alert(f.error.message);
+  [Q, E, A, M] = r.map(x => x.data);
+  $('fq').innerHTML = '<option value="">Todos</option>' + Q.map(q => `<option value="${q.id}">${esc(q.nome)}</option>`).join('');
+  ['fq', 'fp', 'ft'].forEach(id => $(id).onchange = desenhar);
+  desenhar();
+}
+
+function desenhar() {
+  const util = $('ft').value === 'util', dias = +$('fp').value, agora = new Date();
+  const ini = dias ? new Date(+agora - dias * 864e5) : new Date(0);
+  const mins = m => { const b = m.saiu_em || agora; return util ? minUteis(m.entrou_em, b) : Math.round((new Date(b) - new Date(m.entrou_em)) / 6e4); };
+  const etapaDe = id => E.find(e => e.id === id);
+  const noQuadro = m => !$('fq').value || etapaDe(m.etapa_id)?.quadro_id === $('fq').value;
+  const periodo = M.filter(m => new Date(m.saiu_em || agora) >= ini && noQuadro(m));
+  const pecasDe = id => A.find(a => a.id === id)?.qtd_pecas || 0;
+
+  // por etapa (só passagens concluídas)
+  const porEtapa = {};
+  periodo.filter(m => m.saiu_em).forEach(m => {
+    const x = porEtapa[m.etapa_id] ||= { n: 0, total: 0, pecas: 0, tPecas: 0 }, t = mins(m), p = pecasDe(m.ambiente_id);
+    x.n++; x.total += t; if (p) { x.pecas += p; x.tPecas += t; }
+  });
+  const linhas = Object.entries(porEtapa).map(([id, x]) => ({ e: etapaDe(id), ...x, med: x.total / x.n, mpp: x.pecas ? x.tPecas / x.pecas : null }))
+    .sort((a, b) => (Q.findIndex(q => q.id === a.e?.quadro_id) - Q.findIndex(q => q.id === b.e?.quadro_id)) || (a.e?.ordem - b.e?.ordem));
+  const max = Math.max(1, ...linhas.map(l => l.med));
+
+  const totN = linhas.reduce((s, l) => s + l.n, 0), totT = linhas.reduce((s, l) => s + l.total, 0);
+  const totP = linhas.reduce((s, l) => s + l.pecas, 0), totTP = linhas.reduce((s, l) => s + l.tPecas, 0);
+  $('tiles').innerHTML = `<div class="tile"><span>Passagens concluídas</span><b>${totN}</b></div>
+    <div class="tile"><span>Tempo médio por passagem</span><b style="font-size:1.6rem">${totN ? fmtMin(Math.round(totT / totN)) : '—'}</b></div>
+    <div class="tile"><span>Minutos por peça (geral)</span><b>${totP ? (totTP / totP).toFixed(1) : '—'}</b></div>`;
+
+  let ultimoQ = null, h = '';
+  linhas.forEach(l => {
+    if (l.e?.quadro_id !== ultimoQ) { ultimoQ = l.e?.quadro_id; h += `<tr class="gq"><td colspan="5">${esc(Q.find(q => q.id === ultimoQ)?.nome || '')}</td></tr>`; }
+    h += `<tr><td>${esc(l.e?.nome || '?')}${l.e?.arquivada ? ' <small>(arquivada)</small>' : ''}</td>
+      <td class="n">${l.n}</td><td class="n">${fmtMin(Math.round(l.med))}</td><td class="n">${l.mpp != null ? l.mpp.toFixed(1) : '—'}</td>
+      <td><div class="bar"><i style="width:${l.med / max * 100}%"></i></div></td></tr>`;
+  });
+  $('etapas').innerHTML = h ? `<table class="rel"><tr><th>Etapa</th><th class="n">Passagens</th><th class="n">Tempo médio</th><th class="n">Min/peça</th><th></th></tr>${h}</table>`
+    : '<p>Sem passagens concluídas neste período. Mova cartões no Kanban e os números aparecem aqui.</p>';
+
+  // por ambiente
+  const por = {};
+  periodo.forEach(m => (por[m.ambiente_id] ||= []).push(m));
+  const cartoes = Object.entries(por).map(([id, ms]) => {
+    const a = A.find(x => x.id === id); if (!a) return null;
+    const total = ms.reduce((s, m) => s + mins(m), 0);
+    return { a, total, atual: etapaDe(a.etapa_id)?.nome, mpp: a.qtd_pecas ? total / a.qtd_pecas : null };
+  }).filter(Boolean).sort((x, y) => y.total - x.total).slice(0, 20);
+  $('cartoes').innerHTML = cartoes.length ? `<table class="rel"><tr><th>Cliente</th><th>Ambiente</th><th>Etapa atual</th><th class="n">Peças</th><th class="n">Tempo total</th><th class="n">Min/peça</th></tr>
+    ${cartoes.map(c => `<tr><td>${esc(c.a.clientes?.nome || '—')}</td><td>${esc(c.a.nome)}</td><td>${esc(c.atual || '—')}</td>
+      <td class="n">${c.a.qtd_pecas ?? '—'}</td><td class="n">${fmtMin(Math.round(c.total))}</td><td class="n">${c.mpp != null ? c.mpp.toFixed(1) : '—'}</td></tr>`).join('')}</table>`
+    : '<p>Nenhum ambiente com movimentação neste período.</p>';
+}
+
+exigirLogin().then(async s => { if (s) { await carregarJornada(); carregar(); } });
+</script>
+</body>
+</html>

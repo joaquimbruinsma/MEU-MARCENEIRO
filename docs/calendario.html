@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendário de entregas — Meu Marceneiro</title>
+<link rel="stylesheet" href="css/estilo.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/tema.css">
+<style>
+.nav-cal{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.nav-cal h2{margin:0;min-width:190px;text-align:center;font-size:1.25rem}
+.resumo-cal{color:#5b6470;font-size:.9rem;margin-left:auto}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);border:1px solid var(--linha);border-radius:6px;overflow:hidden;background:#fff}
+.sem{padding:8px;text-align:center;font-size:.78rem;color:#5b6470;background:#f6f7f9;border-bottom:1px solid var(--linha)}
+.dia{min-height:112px;padding:6px;border-right:1px solid var(--linha);border-bottom:1px solid var(--linha);font-size:.85rem;min-width:0}
+.dia:nth-child(7n){border-right:0}
+.dia.fora{background:#f6f7f9;color:#9aa1ad}
+.n{display:inline-grid;place-items:center;min-width:24px;height:24px}
+.dia.hoje .n{background:var(--fita);color:#fff;border-radius:50%}
+.chip{display:block;margin-top:4px;padding:3px 6px;border-radius:4px;background:#dfe4ee;color:#1f2a44;text-decoration:none;font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip.atraso{background:#f6d5d2;color:#8a1c14}
+.chip.ok{background:#e3e6ea;color:#6b7280;text-decoration:line-through}
+.mais{display:block;margin-top:4px;font-size:.75rem;color:#5b6470}
+.leg-cal{display:flex;gap:16px;font-size:.82rem;margin-top:12px;color:#5b6470}
+.leg-cal i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+@media(max-width:700px){.dia{min-height:80px;padding:3px}.chip{font-size:.68rem}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+</head>
+<body>
+<div>
+  <div class="nav-cal">
+    <button class="btn sec" id="ant" aria-label="Mês anterior">‹</button>
+    <h2 id="titulo"></h2>
+    <button class="btn sec" id="prox" aria-label="Próximo mês">›</button>
+    <button class="btn sec" id="hoje">Hoje</button>
+    <span class="resumo-cal" id="resumo"></span>
+  </div>
+  <div class="cal" id="cal"></div>
+  <div class="leg-cal">
+    <span><i style="background:#dfe4ee"></i>Entrega prevista</span>
+    <span><i style="background:#f6d5d2"></i>Atrasada</span>
+    <span><i style="background:#e3e6ea"></i>Entregue</span>
+  </div>
+</div>
+<script src="js/layout.js" data-ativo="calendario" data-titulo="Calendário de entregas"></script>
+<script>
+const $ = id => document.getElementById(id);
+const iso = d => d.toLocaleDateString('sv-SE');
+let mes = new Date(); mes.setDate(1);
+let A = [], E = [], Q = [], ult = null;
+
+async function carregar() {
+  const r = await Promise.all([
+    db.from('ambientes').select('id,nome,etapa_id,data_entrega,clientes(nome)').not('data_entrega', 'is', null),
+    db.from('etapas').select('id,quadro_id,ordem'),
+    db.from('quadros').select('id,slug').order('ordem')
+  ]);
+  const f = r.find(x => x.error);
+  if (f) return alert(f.error.message);
+  [A, E, Q] = r.map(x => x.data);
+  const q = Q[Q.length - 1];
+  ult = E.filter(e => e.quadro_id === q?.id).sort((x, y) => y.ordem - x.ordem)[0];
+  desenhar();
+}
+
+function desenhar() {
+  const ano = mes.getFullYear(), m = mes.getMonth(), hoje = iso(new Date());
+  const t = mes.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  $('titulo').textContent = t.charAt(0).toUpperCase() + t.slice(1);
+  const dias = new Date(ano, m + 1, 0).getDate(), ini = new Date(ano, m, 1 - new Date(ano, m, 1).getDay());
+  const semanas = Math.ceil((new Date(ano, m, 1).getDay() + dias) / 7);
+  const slugDe = a => Q.find(q => q.id === E.find(e => e.id === a.etapa_id)?.quadro_id)?.slug || 'projeto';
+  let html = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'].map(d => `<div class="sem">${d}</div>`).join('');
+  let noMes = 0, atrasadas = 0;
+
+  for (let i = 0; i < semanas * 7; i++) {
+    const d = new Date(ini); d.setDate(ini.getDate() + i);
+    const key = iso(d), fora = d.getMonth() !== m;
+    const lista = A.filter(a => a.data_entrega === key);
+    const chips = lista.map(a => {
+      const entregue = a.etapa_id === ult?.id, atraso = !entregue && key < hoje;
+      if (!fora) { noMes++; if (atraso) atrasadas++; }
+      return { a, cls: entregue ? 'ok' : atraso ? 'atraso' : '' };
+    });
+    const chip = ({ a, cls }) => `<a class="chip ${cls}" href="kanban.html?quadro=${esc(slugDe(a))}" title="${esc(a.clientes?.nome || 'Sem cliente')} | ${esc(a.nome)}">${esc(a.clientes?.nome || 'Sem cliente')} | ${esc(a.nome)}</a>`;
+    html += `<div class="dia${fora ? ' fora' : ''}${key === hoje ? ' hoje' : ''}"><span class="n">${d.getDate()}</span>
+      ${chips.slice(0, 3).map(chip).join('')}
+      ${chips.length > 3 ? `<span class="mais" title="${esc(chips.slice(3).map(c => (c.a.clientes?.nome || '—') + ' | ' + c.a.nome).join('\n'))}">+${chips.length - 3} mais</span>` : ''}</div>`;
+  }
+  $('cal').innerHTML = html;
+  $('resumo').textContent = `${noMes} entrega(s) no mês` + (atrasadas ? ` · ${atrasadas} atrasada(s)` : '');
+}
+
+$('ant').onclick = () => { mes.setMonth(mes.getMonth() - 1); desenhar(); };
+$('prox').onclick = () => { mes.setMonth(mes.getMonth() + 1); desenhar(); };
+$('hoje').onclick = () => { mes = new Date(); mes.setDate(1); desenhar(); };
+exigirLogin().then(s => s && carregar());
+</script>
+</body>
+</html>

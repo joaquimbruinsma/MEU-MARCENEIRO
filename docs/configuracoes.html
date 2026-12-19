@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configurações — Meu Marceneiro</title>
+<link rel="stylesheet" href="css/estilo.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/tema.css">
+<style>
+.dois{display:grid;grid-template-columns:1fr 320px;gap:20px;align-items:start}
+.dois .painel{margin:0}
+.item{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--linha);border-radius:6px;margin-bottom:8px}
+.item input,.item select{margin:0}
+.col-item{display:grid;grid-template-columns:76px 1fr 170px 90px auto;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--linha);border-radius:6px;margin-bottom:8px}
+.col-item input,.col-item select{margin:0}
+.col-item small{color:#5b6470}
+.btn.mini{padding:4px 9px;font-size:.8rem}
+.jor{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-bottom:12px}
+.jor>label{width:150px}
+.jor .per{display:flex;align-items:center;gap:6px}
+.jor .per small{width:42px;color:#5b6470}
+.jor input[type=time]{width:112px}
+.jor input{margin:0}
+.nota{color:#5b6470;font-size:.85rem;margin-top:14px}
+@media(max-width:900px){.dois{grid-template-columns:1fr}.col-item{grid-template-columns:1fr 1fr}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+</head>
+<body>
+<div>
+  <nav class="abas" id="abas"></nav>
+  <div id="conteudo"></div>
+</div>
+<script src="js/layout.js" data-ativo="config" data-titulo="Configurações"></script>
+<script>
+const SETORES = ['Projeto', 'Corte', 'Laminação', 'Acabamento', 'Usinagem', 'Pré-montagem', 'Logística', 'Montagem'];
+const $ = id => document.getElementById(id);
+const par = new URLSearchParams(location.search);
+const k = ['colunas', 'jornada'].includes(par.get('p')) ? par.get('p') : 'quadros';
+let Q = [], E = [], A = [], CO = [], J = [];
+
+$('abas').innerHTML = `<a href="configuracoes.html" class="${k === 'quadros' ? 'on' : ''}">Quadros (Kanbans)</a><a href="configuracoes.html?p=colunas" class="${k === 'colunas' ? 'on' : ''}">Colunas Kanban</a><a href="configuracoes.html?p=jornada" class="${k === 'jornada' ? 'on' : ''}">Jornada de trabalho</a>`;
+
+async function carregarTudo() {
+  const r = await Promise.all([
+    db.from('quadros').select('id,nome,slug,ordem').order('ordem'),
+    db.from('etapas').select('id,nome,quadro_id,ordem,setor').eq('arquivada', false).order('ordem'),
+    db.from('ambientes').select('etapa_id'),
+    db.from('colaboradores').select('setor'),
+    db.from('jornada').select('dia,trabalha,manha_inicio,manha_fim,tarde_inicio,tarde_fim')
+  ]);
+  const f = r.find(x => x.error);
+  if (f) return alert(f.error.message);
+  [Q, E, A, CO, J] = r.map(x => x.data);
+}
+async function atualizar(promessa) {
+  const { error } = await promessa;
+  if (error) alert(error.message);
+  await carregarTudo(); desenhar();
+}
+async function reordenar(tabela, lista, i, d) {
+  const j = i + d; if (j < 0 || j >= lista.length) return;
+  const novo = [...lista]; [novo[i], novo[j]] = [novo[j], novo[i]];
+  const rs = await Promise.all(novo.map((x, n) => db.from(tabela).update({ ordem: n + 1 }).eq('id', x.id)));
+  const f = rs.find(x => x.error); if (f) alert(f.error.message);
+  await carregarTudo(); desenhar();
+}
+const setas = (i, n) => `<span><button class="btn sec mini" data-m="${i},-1" ${i ? '' : 'disabled'} aria-label="Subir">▲</button> <button class="btn sec mini" data-m="${i},1" ${i < n - 1 ? '' : 'disabled'} aria-label="Descer">▼</button></span>`;
+const slugDe = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'quadro';
+
+function desenhar() { ({ colunas, jornada, quadros })[k](); }
+
+// ---------- Quadros ----------
+function quadros() {
+  $('conteudo').innerHTML = `<div class="dois">
+    <div class="painel"><h3>Quadros</h3>${Q.map((q, i) => `<div class="item">${setas(i, Q.length)}<input value="${esc(q.nome)}" data-nome="${q.id}" aria-label="Nome do quadro"></div>`).join('')}</div>
+    <form class="painel" id="form"><h3>Adicionar quadro</h3><label>Nome<input name="nome" required></label><button class="btn" style="width:100%">Adicionar</button></form></div>
+    <p class="nota">Dica: o último quadro da ordem é o do fim do processo. A última lista dele (hoje Instalação › Finalizado) é a que marca o ambiente como entregue no painel e no cronograma.</p>`;
+  document.querySelectorAll('[data-nome]').forEach(i => i.onchange = () =>
+    i.value.trim() ? atualizar(db.from('quadros').update({ nome: i.value.trim() }).eq('id', i.dataset.nome)) : desenhar());
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const [i, d] = b.dataset.m.split(',').map(Number); reordenar('quadros', Q, i, d); });
+  $('form').onsubmit = async ev => {
+    ev.preventDefault();
+    const nome = new FormData(ev.target).get('nome').trim();
+    let slug = slugDe(nome), n = 2; const base = slug;
+    while (Q.some(x => x.slug === slug)) slug = base + '-' + n++;
+    const { data, error } = await db.from('quadros').insert({ nome, slug, ordem: Math.max(0, ...Q.map(x => x.ordem)) + 1 }).select('id').single();
+    if (error) return alert(error.message);
+    location.href = 'configuracoes.html?p=colunas&q=' + data.id;   // já abre para criar as colunas
+  };
+}
+
+// ---------- Colunas ----------
+function colunas() {
+  if (!Q.length) { $('conteudo').innerHTML = '<p>Nenhum quadro cadastrado.</p>'; return; }
+  const q = Q.find(x => x.id === par.get('q')) || Q[0];
+  const es = E.filter(e => e.quadro_id === q.id).sort((a, b) => a.ordem - b.ordem);
+  const setores = [...new Set([...SETORES, ...CO.map(c => c.setor), ...E.map(e => e.setor)].filter(Boolean))];
+  const opt = sel => `<option value="">Sem setor</option>${setores.map(s => `<option${s === sel ? ' selected' : ''}>${esc(s)}</option>`).join('')}`;
+  const n = id => A.filter(a => a.etapa_id === id).length;
+
+  $('conteudo').innerHTML = `<div class="dois">
+    <div class="painel"><h3>Colunas do quadro
+      <select id="selq" style="width:auto;margin:0 0 0 8px">${Q.map(x => `<option value="${x.id}"${x.id === q.id ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></h3>
+      ${es.map((e, i) => `<div class="col-item">${setas(i, es.length)}
+        <input value="${esc(e.nome)}" data-nome="${e.id}" aria-label="Nome da coluna">
+        <select data-setor="${e.id}" aria-label="Setor">${opt(e.setor)}</select>
+        <small>${n(e.id)} cartão(ões)</small>
+        <button class="btn sec mini" data-rm="${e.id}">Remover</button></div>`).join('') || '<p>Este quadro ainda não tem colunas.</p>'}
+    </div>
+    <form class="painel" id="form"><h3>Adicionar coluna</h3>
+      <label>Nome<input name="nome" required></label>
+      <label>Setor responsável<select name="setor">${opt('')}</select></label>
+      <button class="btn" style="width:100%">Adicionar</button></form></div>
+    <p class="nota">O setor define o responsável automático: quando um cartão entra na coluna, assume o primeiro colaborador cadastrado nesse setor. Vale para os próximos movimentos, não muda cartões que já estão lá.</p>`;
+
+  $('selq').onchange = () => location.href = 'configuracoes.html?p=colunas&q=' + $('selq').value;
+  document.querySelectorAll('[data-nome]').forEach(i => i.onchange = () =>
+    i.value.trim() ? atualizar(db.from('etapas').update({ nome: i.value.trim() }).eq('id', i.dataset.nome)) : desenhar());
+  document.querySelectorAll('[data-setor]').forEach(s => s.onchange = () =>
+    atualizar(db.from('etapas').update({ setor: s.value || null }).eq('id', s.dataset.setor)));
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const [i, d] = b.dataset.m.split(',').map(Number); reordenar('etapas', es, i, d); });
+  document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
+    if (n(b.dataset.rm)) return alert('Mova ou exclua os cartões desta coluna antes de removê-la.');
+    if (confirm('Remover esta coluna? O histórico de tempos dela é mantido.')) atualizar(db.from('etapas').update({ arquivada: true }).eq('id', b.dataset.rm));
+  });
+  $('form').onsubmit = ev => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    atualizar(db.from('etapas').insert({ quadro_id: q.id, nome: f.get('nome').trim(), setor: f.get('setor') || null, ordem: Math.max(0, ...es.map(x => x.ordem)) + 1 }));
+  };
+}
+
+// ---------- Jornada de trabalho ----------
+const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+const PER = { manha_inicio: '08:00', manha_fim: '12:00', tarde_inicio: '13:00', tarde_fim: '18:00' };
+function jornada() {
+  const linha = d => ({ dia: d, trabalha: d >= 1 && d <= 5, ...PER, ...(J.find(x => x.dia === d) || {}) });
+  const t = (j, c) => `<input type="time" data-c="${c}" value="${j[c] || ''}">`;
+  $('conteudo').innerHTML = `<div class="painel" style="max-width:800px"><h3>Jornada de trabalho</h3>
+    ${[1, 2, 3, 4, 5, 6, 0].map(d => { const j = linha(d); return `<div class="jor" data-d="${d}">
+      <label style="margin:0"><input type="checkbox" ${j.trabalha ? 'checked' : ''} style="width:auto;margin:0 8px 0 0">${DIAS[d]}</label>
+      <span class="per"><small>Manhã</small>${t(j, 'manha_inicio')}<span>às</span>${t(j, 'manha_fim')}</span>
+      <span class="per"><small>Tarde</small>${t(j, 'tarde_inicio')}<span>às</span>${t(j, 'tarde_fim')}</span></div>`; }).join('')}
+    <button class="btn" id="salvarJ" style="margin-top:8px">Salvar jornada</button> <span id="msgJ"></span></div>
+    <p class="nota">O cronômetro (tempo na lista, histórico do cartão, cartões parados e relatórios) conta só dentro da manhã e da tarde de cada dia. O intervalo entre os dois períodos e os dias desmarcados não contam. Para um dia com só um período (por exemplo, sábado de manhã), deixe o outro em branco. Alterar a jornada recalcula também o tempo dos cartões antigos. Feriados ainda não são descontados.</p>`;
+  $('salvarJ').onclick = async () => {
+    const rows = [...document.querySelectorAll('.jor')].map(el => {
+      const r = { dia: +el.dataset.d, trabalha: el.querySelector('[type=checkbox]').checked };
+      el.querySelectorAll('[data-c]').forEach(i => r[i.dataset.c] = i.value || null);
+      return r;
+    });
+    const erro = rows.map(r => {
+      if (!r.trabalha) return null;
+      const ps = [[r.manha_inicio, r.manha_fim], [r.tarde_inicio, r.tarde_fim]];
+      if (ps.some(([a, b]) => (a && !b) || (!a && b) || (a && b && b <= a))) return DIAS[r.dia] + ': confira os horários (o fim precisa ser depois do início).';
+      if (!ps.some(([a, b]) => a && b)) return DIAS[r.dia] + ': informe ao menos um período ou desmarque o dia.';
+      if (r.manha_fim && r.tarde_inicio && r.tarde_inicio < r.manha_fim) return DIAS[r.dia] + ': a tarde não pode começar antes do fim da manhã.';
+      return null;
+    }).find(Boolean);
+    if (erro) return alert(erro);
+    const { data: e } = await db.from('empresas').select('id').limit(1);
+    const { error } = await db.from('jornada').upsert(rows.map(r => ({ ...r, empresa_id: e[0].id })), { onConflict: 'empresa_id,dia' });
+    $('msgJ').textContent = error ? (error.code === '42501' ? 'Só o administrador pode alterar a jornada.' : 'Erro: ' + error.message) : 'Jornada salva.';
+    if (!error) await carregarTudo();
+  };
+}
+
+exigirLogin().then(async s => { if (s) { await carregarTudo(); desenhar(); } });
+</script>
+</body>
+</html>

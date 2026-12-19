@@ -5,14 +5,14 @@
   const TOPO = [
     ['dashboard', 'Painel', 'dashboard.html'],
     ['kanban', 'Kanban', 'kanban.html'],
-    ['calendario', 'Calendário', 'em-breve.html?p=calendario'],
+    ['calendario', 'Calendário', 'calendario.html'],
     ['estoque', 'Estoque de materiais', 'estoque.html'],
-    ['relatorios', 'Relatórios', 'em-breve.html?p=relatorios'],
+    ['relatorios', 'Relatórios', 'relatorios.html'],
     ['tv', 'Modo TV', 'tv.html']
   ];
   const FIM = [
     ['cadastros', 'Cadastros Gerais', 'cadastro.html'],
-    ['config', 'Configurações', 'em-breve.html?p=config']
+    ['config', 'Configurações', 'configuracoes.html']
   ];
   const ativo = s.dataset.ativo || new URLSearchParams(location.search).get('p');
   const item = [...TOPO, ...FIM].find(m => m[0] === ativo);

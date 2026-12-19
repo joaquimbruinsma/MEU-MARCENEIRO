@@ -10,6 +10,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="js/config.js"></script>
 <script src="js/auth.js"></script>
+<script src="js/tempo.js"></script>
 </head>
 <body>
 <div>
@@ -18,7 +19,7 @@
   <p class="data" id="data"></p>
   <div class="grid" id="tiles"></div>
   <div class="painel"><h3>Produção por etapa</h3><div id="etapas"></div></div>
-  <div class="painel"><h3>Parados há mais de 3 dias</h3><div id="parados"></div></div>
+  <div class="painel"><h3>Parados há mais de 3 dias úteis</h3><div id="parados"></div></div>
   <div class="painel"><h3>Próximas entregas</h3><div id="entregas"></div></div>
 </div>
 <script src="js/layout.js" data-ativo="dashboard" data-titulo="Painel"></script>
@@ -29,6 +30,7 @@ $('data').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long'
 
 exigirLogin().then(async s => {
   if (!s) return;
+  await carregarJornada();
   $('saud').textContent = (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', ' + (PERFIL?.nome || '').split(' ')[0];
   const [q, e, a, m] = await Promise.all([
     db.from('quadros').select('*').order('ordem'),
@@ -41,7 +43,7 @@ exigirLogin().then(async s => {
   const doQuadro = qd => E.filter(x => x.quadro_id === qd.id);
   const total = qd => doQuadro(qd).reduce((n, x) => n + cont(x.id), 0);
 
-  const lentos = (m.data || []).filter(x => Date.now() - new Date(x.entrou_em) > 72 * 36e5);
+  const lentos = (m.data || []).filter(x => minUteis(x.entrou_em) > limiteLento());
   $('tiles').innerHTML = Q.map(qd =>
     `<a class="tile" href="kanban.html?quadro=${esc(qd.slug)}"><span>${esc(qd.nome)}</span><b>${total(qd)}</b><span>ambientes no quadro</span></a>`
   ).join('') + `<div class="tile"><span>Parados há +3 dias</span><b>${lentos.length}</b><span>cartões para olhar</span></div>`;
@@ -56,8 +58,8 @@ exigirLogin().then(async s => {
   const linhas = lentos.map(x => {
     const am = A.find(y => y.id === x.ambiente_id); if (!am) return '';
     const et = nomeEtapa(am.etapa_id), qd = quadroDe(et);
-    const d = Math.floor((Date.now() - new Date(x.entrou_em)) / 864e5);
-    return `<tr><td>${esc(am.clientes?.nome || '—')}</td><td>${esc(am.nome)}</td><td><a href="kanban.html?quadro=${esc(qd?.slug)}">${esc(qd?.nome)} · ${esc(et?.nome)}</a></td><td>${d} dias</td></tr>`;
+    const d = durUtil(x.entrou_em);
+    return `<tr><td>${esc(am.clientes?.nome || '—')}</td><td>${esc(am.nome)}</td><td><a href="kanban.html?quadro=${esc(qd?.slug)}">${esc(qd?.nome)} · ${esc(et?.nome)}</a></td><td>${d}</td></tr>`;
   }).join('');
   $('parados').innerHTML = linhas ? `<table><tr><th>Cliente</th><th>Cartão</th><th>Lista</th><th>Parado</th></tr>${linhas}</table>` : '<p>Nenhum cartão parado. Tudo em dia.</p>';
 

@@ -11,6 +11,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="js/config.js"></script>
 <script src="js/auth.js"></script>
+<script src="js/tempo.js"></script>
 </head>
 <body>
 <div>
@@ -29,12 +30,6 @@
 const COR = { projeto: '#8fa3c0', producao: '#3b4a63', instalacao: '#a89b84' };
 const $ = id => document.getElementById(id);
 let Q = [], E = [], A = [], M = [];
-const dur = (a, b) => {
-  const m = Math.max(0, Math.floor((new Date(b || Date.now()) - new Date(a)) / 6e4));
-  if (m < 60) return m + ' min';
-  const h = Math.floor(m / 60);
-  return h < 24 ? h + ' h' : Math.floor(h / 24) + ' d ' + (h % 24) + ' h';
-};
 const dm = d => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 
 async function carregar() {
@@ -91,7 +86,7 @@ function desenhar() {
 }
 
 $('dias').addEventListener('change', desenhar);
-exigirLogin().then(s => s && carregar());
+exigirLogin().then(async s => { if (s) { await carregarJornada(); carregar(); } });
 </script>
 </body>
 </html>
