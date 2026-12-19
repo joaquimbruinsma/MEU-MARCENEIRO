@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kanban — Sistema Marcenaria</title>
+<title>Kanban — Meu Marceneiro</title>
 <link rel="stylesheet" href="css/estilo.css">
 <link rel="stylesheet" href="css/kanban-trello.css">
 <link rel="stylesheet" href="css/cartao.css">
@@ -29,7 +29,24 @@
     <label>Data de entrega<input name="entrega" type="date"></label>
     <label>Lista<select name="lista" id="lista"></select></label>
     <label>Observações<textarea name="obs"></textarea></label>
+
+    <fieldset class="bloco"><legend>Etiquetas</legend>
+      <div class="etqs" id="etqs"></div>
+      <div class="linha"><input id="etqNome" placeholder="Nome da etiqueta">
+        <select id="etqCor" style="width:auto"><option value="#2f8f5b">Verde</option><option value="#b7791f">Âmbar</option><option value="#b3261e">Vermelho</option><option value="#3b6fb6">Azul</option><option value="#7a4fa3">Roxo</option><option value="#4a5160">Grafite</option></select>
+        <button type="button" class="btn sec" id="etqAdd">Adicionar</button></div>
+    </fieldset>
+    <fieldset class="bloco"><legend>Checklist</legend>
+      <div id="chk"></div>
+      <div class="linha"><input id="chkTxt" placeholder="Novo item"><button type="button" class="btn sec" id="chkAdd">Adicionar</button></div>
+    </fieldset>
+    <fieldset class="bloco" id="blocoPausa"><legend>Pausa</legend><div id="pausa"></div></fieldset>
     <div id="historico"></div>
+    <fieldset class="bloco" id="blocoCom"><legend>Comentários</legend>
+      <div class="linha" style="margin-bottom:8px"><input id="comTxt" placeholder="Escreva um comentário"><button type="button" class="btn sec" id="comAdd">Enviar</button></div>
+      <div id="coms"></div>
+    </fieldset>
+
     <p style="font-size:.8rem;margin:0 0 12px">Não achou? Cadastre em <a href="cadastro.html?p=clientes">Clientes</a>, <a href="cadastro.html?p=arquitetos">Arquitetos</a> ou <a href="cadastro.html?p=colaboradores">Colaboradores</a>.</p>
     <div style="display:flex;gap:8px;justify-content:space-between">
       <button type="button" class="btn sec" id="excluir">Excluir</button>

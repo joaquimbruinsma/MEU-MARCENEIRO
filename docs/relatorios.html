@@ -32,6 +32,7 @@
   <div class="grid" id="tiles" style="margin-top:14px"></div>
   <div class="painel"><h3>Tempo médio por etapa</h3><div id="etapas"></div></div>
   <div class="painel"><h3>Tempo por ambiente (para comparar projetos)</h3><div id="cartoes"></div></div>
+  <div class="painel"><h3>Tempo parado por motivo</h3><div id="motivos"></div></div>
   <p class="nota">Etapas: só passagens já concluídas dentro do período. Ambientes: soma das passagens, incluindo a lista em que o cartão está agora. “Min/peça” usa o número de peças informado no cartão.</p>
 </div>
 <script src="js/layout.js" data-ativo="relatorios" data-titulo="Relatórios"></script>
@@ -57,7 +58,7 @@ async function carregar() {
 function desenhar() {
   const util = $('ft').value === 'util', dias = +$('fp').value, agora = new Date();
   const ini = dias ? new Date(+agora - dias * 864e5) : new Date(0);
-  const mins = m => { const b = m.saiu_em || agora; return util ? minUteis(m.entrou_em, b) : Math.round((new Date(b) - new Date(m.entrou_em)) / 6e4); };
+  const mins = m => { const b = m.saiu_em || agora; return util ? minLiq(m.ambiente_id, m.entrou_em, b) : Math.round((new Date(b) - new Date(m.entrou_em)) / 6e4); };
   const etapaDe = id => E.find(e => e.id === id);
   const noQuadro = m => !$('fq').value || etapaDe(m.etapa_id)?.quadro_id === $('fq').value;
   const periodo = M.filter(m => new Date(m.saiu_em || agora) >= ini && noQuadro(m));
@@ -100,10 +101,19 @@ function desenhar() {
   $('cartoes').innerHTML = cartoes.length ? `<table class="rel"><tr><th>Cliente</th><th>Ambiente</th><th>Etapa atual</th><th class="n">Peças</th><th class="n">Tempo total</th><th class="n">Min/peça</th></tr>
     ${cartoes.map(c => `<tr><td>${esc(c.a.clientes?.nome || '—')}</td><td>${esc(c.a.nome)}</td><td>${esc(c.atual || '—')}</td>
       <td class="n">${c.a.qtd_pecas ?? '—'}</td><td class="n">${fmtMin(Math.round(c.total))}</td><td class="n">${c.mpp != null ? c.mpp.toFixed(1) : '—'}</td></tr>`).join('')}</table>`
-    : '<p>Nenhum ambiente com movimentação neste período.</p>';
+        : '<p>Nenhum ambiente com movimentação neste período.</p>';
+
+  const pm = {};
+  PAUSAS.filter(p => new Date(p.fim || agora) >= ini).forEach(p => {
+    const x = pm[p.motivo] ||= { n: 0, t: 0 };
+    x.n++; x.t += util ? minUteis(p.inicio, p.fim) : Math.round((new Date(p.fim || agora) - new Date(p.inicio)) / 6e4);
+  });
+  $('motivos').innerHTML = Object.keys(pm).length
+    ? `<table class="rel"><tr><th>Motivo</th><th class="n">Pausas</th><th class="n">Tempo parado</th></tr>${Object.entries(pm).sort((a, b) => b[1].t - a[1].t).map(([k, x]) => `<tr><td>${esc(k)}</td><td class="n">${x.n}</td><td class="n">${fmtMin(x.t)}</td></tr>`).join('')}</table>`
+    : '<p>Nenhuma pausa registrada neste período.</p>';
 }
 
-exigirLogin().then(async s => { if (s) { await carregarJornada(); carregar(); } });
+exigirLogin().then(async s => { if (s) { await carregarJornada(); await carregarPausas(); carregar(); } });
 </script>
 </body>
 </html>

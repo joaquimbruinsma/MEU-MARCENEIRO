@@ -12,3 +12,23 @@ dialog{width:min(420px,92vw);max-height:92vh;overflow:auto}
 .hist li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 0;border-bottom:1px solid var(--linha)}
 .hist small{grid-column:1/-1;color:#5b6b69}
 .card.atrasado{border-left:4px solid #b3261e}
+.bloco{border:1px solid var(--linha);border-radius:6px;margin:0 0 14px;padding:8px 10px}
+.bloco legend{font-size:.85rem;padding:0 6px;color:#5b6470}
+.linha{display:flex;gap:6px;align-items:center}
+.linha input,.linha select{margin:0}
+.etqs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.et{display:inline-flex;align-items:center;gap:4px;border-radius:4px;padding:2px 8px;font-size:.78rem;color:#fff}
+.et button{background:none;border:0;color:#fff;cursor:pointer;padding:0 2px}
+.barras{display:flex;gap:4px;margin-bottom:6px}
+.barras i{height:8px;min-width:34px;border-radius:4px}
+.badge{font-size:.75rem;color:#5b6470;margin-right:8px}
+.card.pausado{border-left:4px solid #8a8f9a}
+.chk-item{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.chk-item input[type=checkbox]{width:auto;margin:0}
+.chk-item span{flex:1}
+.chk-item.ok span{text-decoration:line-through;color:#8a8f9a}
+.com{border-bottom:1px solid var(--linha);padding:6px 0;font-size:.85rem}
+.com small{display:block;color:#5b6470}
+.alca{cursor:grab;color:#8a8f9a;padding:0 4px;user-select:none}
+.card.antes{border-top:3px solid var(--fita)}
+body.tv .alca{display:none}
