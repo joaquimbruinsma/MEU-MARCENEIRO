@@ -16,6 +16,12 @@
 .prev{padding:14px;border:1px solid var(--linha);border-radius:6px;margin-bottom:12px;background:#fff}
 .prev.escuro{background:#101010}
 .prev img{display:block;max-width:100%;max-height:220px;margin:auto}
+.etqs{display:flex;flex-wrap:wrap;gap:6px}
+.et{display:inline-flex;align-items:center;gap:6px;border-radius:5px;padding:4px 10px;font-size:.85rem;color:#fff}
+.et button{background:none;border:0;color:#fff;cursor:pointer;padding:0 2px}
+.cores{display:flex;gap:8px;flex-wrap:wrap}
+.cor{width:28px;height:28px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+.cor.sel{border-color:#16181d}
 @media(max-width:900px){.dois{grid-template-columns:1fr!important}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -36,12 +42,12 @@ const CFG = {
 };
 const SETORES = ['Projeto', 'Corte', 'Laminação', 'Acabamento', 'Usinagem', 'Pré-montagem', 'Logística', 'Montagem'];
 const param = new URLSearchParams(location.search).get('p');
-const k = (CFG[param] || param === 'empresa') ? param : 'clientes';
+const k = (CFG[param] || ['empresa', 'tags'].includes(param)) ? param : 'clientes';
 const C = CFG[k], $ = id => document.getElementById(id);
 let dados = [], ed = null;
 
-$('abas').innerHTML = [...Object.keys(CFG), 'empresa'].map(x =>
-  `<a href="cadastro.html?p=${x}" class="${x === k ? 'on' : ''}">${x === 'empresa' ? 'Empresa e logo' : CFG[x].tt}</a>`).join('');
+$('abas').innerHTML = [...Object.keys(CFG), 'tags', 'empresa'].map(x =>
+  `<a href="cadastro.html?p=${x}" class="${x === k ? 'on' : ''}">${x === 'empresa' ? 'Empresa e logo' : x === 'tags' ? 'Tags' : CFG[x].tt}</a>`).join('');
 
 async function carregar() {
   $('conteudo').innerHTML = `<div class="dois"><div class="painel"><input id="busca" placeholder="Buscar pelo nome…" style="margin:0 0 12px"><div id="itens"></div></div><form class="painel" id="form"></form></div>`;
@@ -124,7 +130,36 @@ async function empresa() {
   document.querySelectorAll('[data-padrao]').forEach(b => b.onclick = () => gravarLogo(b.dataset.padrao, null));
 }
 
-exigirLogin().then(s => s && (k === 'empresa' ? empresa() : carregar()));
+// ---- aba Tags ----
+const CORES = ['#3b6fb6', '#b3261e', '#2f8f5b', '#b7791f', '#7a4fa3', '#c2417c', '#4a5160', '#0f8b8d'];
+async function tags() {
+  const { data, error } = await db.from('tags').select('*').order('nome');
+  if (error) return alert(error.message);
+  let cor = CORES[0];
+  $('conteudo').innerHTML = `<div class="dois"><div class="painel"><h3>Tags</h3><div class="etqs">${data.map(t =>
+      `<span class="et" style="background:${esc(t.cor)}">${esc(t.nome)}<button type="button" data-del="${t.id}" aria-label="Excluir tag">×</button></span>`).join('') || '<p>Nenhuma tag ainda.</p>'}</div>
+      <p style="color:#5b6470;font-size:.85rem;margin-top:14px">Os cartões guardam uma cópia da tag. Excluir ou renomear aqui não muda cartões que já a usam.</p></div>
+    <form class="painel" id="form"><h3>Adicionar tag</h3><label>Nome<input name="nome" required></label><label>Cor</label>
+      <div class="cores">${CORES.map((c, i) => `<button type="button" class="cor${i ? '' : ' sel'}" data-cor="${c}" style="background:${c}" aria-label="Cor ${i + 1}"></button>`).join('')}</div>
+      <button class="btn" style="width:100%;margin-top:14px">Adicionar</button></form></div>`;
+  document.querySelectorAll('[data-cor]').forEach(b => b.onclick = () => {
+    cor = b.dataset.cor; document.querySelectorAll('.cor').forEach(x => x.classList.toggle('sel', x === b));
+  });
+  $('form').onsubmit = async ev => {
+    ev.preventDefault();
+    const { error } = await db.from('tags').insert({ nome: new FormData(ev.target).get('nome').trim(), cor });
+    if (error) return alert(error.message);
+    tags();
+  };
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('Excluir esta tag?')) return;
+    const { error } = await db.from('tags').delete().eq('id', b.dataset.del);
+    if (error) return alert(error.message);
+    tags();
+  });
+}
+
+exigirLogin().then(s => s && (k === 'empresa' ? empresa() : k === 'tags' ? tags() : carregar()));
 </script>
 </body>
 </html>

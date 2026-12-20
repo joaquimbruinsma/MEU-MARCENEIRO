@@ -36,14 +36,14 @@ exigirLogin().then(async s => {
     db.from('quadros').select('*').order('ordem'),
     db.from('etapas').select('*').eq('arquivada', false).order('ordem'),
     db.from('ambientes').select('id,nome,etapa_id,data_entrega,clientes(nome)'),
-    db.from('movimentacoes').select('ambiente_id,entrou_em').is('saiu_em', null)
+    db.from('movimentacoes').select('ambiente_id,etapa_id,entrou_em').is('saiu_em', null)
   ]);
   const Q = q.data || [], E = e.data || [], A = a.data || [];
   const cont = id => A.filter(x => x.etapa_id === id).length;
   const doQuadro = qd => E.filter(x => x.quadro_id === qd.id);
   const total = qd => doQuadro(qd).reduce((n, x) => n + cont(x.id), 0);
 
-  const lentos = (m.data || []).filter(x => minLiq(x.ambiente_id, x.entrou_em) > limiteLento());
+  const lentos = (m.data || []).filter(x => minLiq(x.ambiente_id, x.entrou_em, null, x.etapa_id) > limiteLento());
   $('tiles').innerHTML = Q.map(qd =>
     `<a class="tile" href="kanban.html?quadro=${esc(qd.slug)}"><span>${esc(qd.nome)}</span><b>${total(qd)}</b><span>ambientes no quadro</span></a>`
   ).join('') + `<div class="tile"><span>Parados há +3 dias</span><b>${lentos.length}</b><span>cartões para olhar</span></div>`;
@@ -58,7 +58,7 @@ exigirLogin().then(async s => {
   const linhas = lentos.map(x => {
     const am = A.find(y => y.id === x.ambiente_id); if (!am) return '';
     const et = nomeEtapa(am.etapa_id), qd = quadroDe(et);
-    const d = fmtMin(minLiq(x.ambiente_id, x.entrou_em));
+    const d = fmtMin(minLiq(x.ambiente_id, x.entrou_em, null, x.etapa_id));
     return `<tr><td>${esc(am.clientes?.nome || '—')}</td><td>${esc(am.nome)}</td><td><a href="kanban.html?quadro=${esc(qd?.slug)}">${esc(qd?.nome)} · ${esc(et?.nome)}</a></td><td>${d}</td></tr>`;
   }).join('');
   $('parados').innerHTML = linhas ? `<table><tr><th>Cliente</th><th>Cartão</th><th>Lista</th><th>Parado</th></tr>${linhas}</table>` : '<p>Nenhum cartão parado. Tudo em dia.</p>';

@@ -5,6 +5,7 @@
   const TOPO = [
     ['dashboard', 'Painel', 'dashboard.html'],
     ['kanban', 'Kanban', 'kanban.html'],
+    ['pendencias', 'Pendências', 'pendencias.html'],
     ['calendario', 'Calendário', 'calendario.html'],
     ['estoque', 'Estoque de materiais', 'estoque.html'],
     ['relatorios', 'Relatórios', 'relatorios.html'],

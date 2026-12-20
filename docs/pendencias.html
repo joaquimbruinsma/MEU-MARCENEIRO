@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pendências de montagem — Meu Marceneiro</title>
+<link rel="stylesheet" href="css/estilo.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/tema.css">
+<style>
+.pend{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--linha)}
+.pend span{flex:1}
+.pend.ok span{text-decoration:line-through;color:#8a8f9a}
+.pend input{width:auto;margin:0;transform:scale(1.35)}
+.linha-btn{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.linha-btn input{flex:1;min-width:180px;margin:0}
+.painel h3{text-transform:uppercase;letter-spacing:.03em}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+</head>
+<body>
+<div id="tela"></div>
+<script src="js/layout.js" data-ativo="pendencias" data-titulo="Pendências de montagem"></script>
+<script>
+const $ = id => document.getElementById(id);
+const clienteId = new URLSearchParams(location.search).get('c');
+let CL = [], A = [];
+const abertas = a => (a.pendencias || []).filter(x => !x.ok).length;
+
+async function carregar() {
+  const r = await Promise.all([
+    db.from('clientes').select('id,nome,endereco').order('nome'),
+    db.from('ambientes').select('id,nome,cliente_id,pendencias').order('criado_em')
+  ]);
+  const f = r.find(x => x.error);
+  if (f) return alert(f.error.message);
+  [CL, A] = r.map(x => x.data);
+  clienteId ? obra(clienteId) : lista();
+}
+
+function lista() {
+  const itens = CL.map(c => { const ambs = A.filter(a => a.cliente_id === c.id); return { c, n: ambs.reduce((s, a) => s + abertas(a), 0), tem: ambs.length }; })
+    .filter(x => x.tem).sort((a, b) => b.n - a.n || a.c.nome.localeCompare(b.c.nome));
+  $('tela').innerHTML = `<input id="busca" placeholder="Buscar cliente…" style="margin-bottom:14px"><div class="grid" id="obras"></div>`;
+  const pintar = () => {
+    const q = $('busca').value.toLowerCase();
+    $('obras').innerHTML = itens.filter(x => x.c.nome.toLowerCase().includes(q)).map(x =>
+      `<a class="tile" href="pendencias.html?c=${x.c.id}"><span>${esc(x.c.endereco || 'Cliente')}</span><b style="font-size:1.3rem">${esc(x.c.nome)}</b>
+       <span style="${x.n ? 'color:#b3261e;font-weight:600' : ''}">${x.n ? x.n + ' item(ns) faltando' : 'Nada faltando'}</span></a>`).join('')
+      || '<p>Nenhum cliente com ambientes no Kanban.</p>';
+  };
+  $('busca').oninput = pintar; pintar();
+}
+
+function texto(c, ambs) {
+  const l = ['FALTOU:', c.nome.toUpperCase()];
+  ambs.forEach(a => {
+    const ab = (a.pendencias || []).filter(x => !x.ok);
+    if (ab.length) { l.push('', a.nome.toUpperCase() + ':'); ab.forEach(x => l.push('* ' + x.t)); }
+  });
+  return l.join('\n');
+}
+
+function obra(id) {
+  const c = CL.find(x => x.id === id), ambs = A.filter(a => a.cliente_id === id);
+  if (!c) { $('tela').innerHTML = '<p>Cliente não encontrado.</p>'; return; }
+  $('tela').innerHTML = `<p><a href="pendencias.html">← Todos os clientes</a></p>
+    <h2 style="margin:0">${esc(c.nome)}</h2><p class="sub" style="margin:0 0 14px">${esc(c.endereco || '')}</p>
+    <div class="linha-btn"><button class="btn" id="copiar">Copiar o que falta</button><button class="btn sec" id="zap">Enviar por WhatsApp</button><span id="msg"></span></div>
+    ${ambs.map(a => `<div class="painel" data-a="${a.id}"><h3>${esc(a.nome)}</h3>
+      ${(a.pendencias || []).map((x, i) => `<div class="pend ${x.ok ? 'ok' : ''}"><input type="checkbox" data-i="${i}" ${x.ok ? 'checked' : ''} aria-label="Resolvido"><span>${esc(x.t)}</span><button class="btn sec" data-r="${i}" aria-label="Remover item">✕</button></div>`).join('') || '<small>Nada faltando aqui.</small>'}
+      <div class="linha-btn" style="margin-top:10px"><input data-novo placeholder="O que faltou? (ex.: silicone)"><button class="btn" data-add>Adicionar</button></div></div>`).join('')
+      || '<p>Este cliente ainda não tem ambientes no Kanban.</p>'}`;
+
+  const salvar = async (a, arr) => {
+    const { error } = await db.from('ambientes').update({ pendencias: arr }).eq('id', a.id);
+    if (error) return alert(error.message);
+    a.pendencias = arr; obra(id);
+  };
+  document.querySelectorAll('.painel[data-a]').forEach(p => {
+    const a = A.find(x => x.id === p.dataset.a), lista = () => [...(a.pendencias || [])];
+    const add = () => {
+      const t = p.querySelector('[data-novo]').value.trim(); if (!t) return;
+      salvar(a, [...lista(), { t, ok: false, por: window.PERFIL?.nome || null, em: new Date().toISOString() }]);
+    };
+    p.querySelector('[data-add]').onclick = add;
+    p.querySelector('[data-novo]').addEventListener('keydown', ev => { if (ev.key === 'Enter') add(); });
+    p.querySelectorAll('[data-i]').forEach(i => i.onchange = () => { const l = lista(); l[+i.dataset.i].ok = i.checked; salvar(a, l); });
+    p.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const l = lista(); l.splice(+b.dataset.r, 1); salvar(a, l); });
+  });
+  $('copiar').onclick = async () => {
+    try { await navigator.clipboard.writeText(texto(c, ambs)); $('msg').textContent = 'Lista copiada.'; }
+    catch { $('msg').textContent = 'Não consegui copiar neste navegador.'; }
+  };
+  $('zap').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(texto(c, ambs)), '_blank');
+}
+
+exigirLogin().then(s => s && carregar());
+</script>
+</body>
+</html>

@@ -3,11 +3,13 @@ const PADRAO = [0, 1, 2, 3, 4, 5, 6].map(d => ({
   dia: d, trabalha: d >= 1 && d <= 5,
   manha_inicio: '08:00', manha_fim: '12:00', tarde_inicio: '13:00', tarde_fim: '18:00'
 }));
-let JORNADA = PADRAO, PAUSAS = [];
+let JORNADA = PADRAO, PAUSAS = [], SEM_TEMPO = new Set();
 
 async function carregarJornada() {
   const { data } = await db.from('jornada').select('dia,trabalha,manha_inicio,manha_fim,tarde_inicio,tarde_fim');
   JORNADA = PADRAO.map(p => data?.find(x => x.dia === p.dia) || p);
+  const { data: sem } = await db.from('etapas').select('id').eq('conta_tempo', false);
+  SEM_TEMPO = new Set((sem || []).map(x => x.id));
 }
 async function carregarPausas() {
   const { data } = await db.from('pausas').select('ambiente_id,motivo,inicio,fim');
@@ -33,7 +35,8 @@ function minUteis(a, b) {
   return Math.round(total);
 }
 // o mesmo, menos o tempo em que o cartão esteve pausado
-function minLiq(amb, a, b) {
+function minLiq(amb, a, b, etapa) {
+  if (etapa && SEM_TEMPO.has(etapa)) return 0;          // coluna marcada como "não conta tempo"
   const fim = b ? new Date(b) : new Date(); let t = minUteis(a, fim);
   PAUSAS.filter(p => p.ambiente_id === amb).forEach(p => {
     const x = Math.max(new Date(a), new Date(p.inicio)), y = Math.min(fim, p.fim ? new Date(p.fim) : new Date());

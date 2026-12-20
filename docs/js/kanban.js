@@ -1,8 +1,9 @@
-let Q = [], E = [], A = [], M = {}, CL = [], AR = [], CO = [], ETQ = [], CHK = [], arrasto = null;
+let Q = [], E = [], A = [], M = {}, CL = [], AR = [], CO = [], ETQ = [], CHK = [], TAGS = [], arrasto = null;
 const aberto = new Set();
 const slug = new URLSearchParams(location.search).get('quadro') || 'projeto';
 const $ = s => document.querySelector(s);
 const quadro = () => Q.find(x => x.slug === slug) || Q[0];
+const TV = document.body.classList.contains('tv');
 const dataBR = d => d ? new Date(d + 'T12:00').toLocaleDateString('pt-BR') : '—';
 const fmt = d => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const ultimaEtapa = () => { const q = Q[Q.length - 1]; return E.filter(e => e.quadro_id === q?.id).sort((x, y) => y.ordem - x.ordem)[0]; };
@@ -16,16 +17,17 @@ async function carregar() {
   const r = await Promise.all([
     db.from('quadros').select('*').order('ordem'),
     db.from('etapas').select('*').eq('arquivada', false).order('ordem'),
-    db.from('ambientes').select('id,nome,qtd_pecas,data_entrega,observacoes,etapa_id,cliente_id,arquiteto_id,responsavel_id,etiquetas,checklist,clientes(nome),arquitetos(nome),colaboradores(nome)')
+    db.from('ambientes').select('id,nome,qtd_pecas,data_entrega,observacoes,etapa_id,cliente_id,arquiteto_id,responsavel_id,etiquetas,checklist,pendencias,clientes(nome),arquitetos(nome),colaboradores(nome)')
       .order('posicao', { nullsFirst: true }).order('criado_em'),
     db.from('movimentacoes').select('ambiente_id,entrou_em').is('saiu_em', null),
     db.from('clientes').select('id,nome').order('nome'),
     db.from('arquitetos').select('id,nome').order('nome'),
-    db.from('colaboradores').select('id,nome,setor').order('nome')
+    db.from('colaboradores').select('id,nome,setor').order('nome'),
+    db.from('tags').select('id,nome,cor').order('nome')
   ]);
-  const falha = r.find(x => x.error);
+  const falha = r.slice(0, 7).find(x => x.error);
   if (falha) return alert(falha.error.message);
-  [Q, E, A] = [r[0].data, r[1].data, r[2].data]; [CL, AR, CO] = [r[4].data, r[5].data, r[6].data]; M = {};
+  [Q, E, A] = [r[0].data, r[1].data, r[2].data]; [CL, AR, CO] = [r[4].data, r[5].data, r[6].data]; TAGS = r[7].data || []; M = {};
   r[3].data.forEach(x => M[x.ambiente_id] = x.entrou_em);
   await carregarPausas();
   desenhar();
@@ -33,13 +35,13 @@ async function carregar() {
 
 function card(a) {
   const ini = M[a.id], pausa = PAUSAS.find(p => p.ambiente_id === a.id && !p.fim);
-  const liq = ini ? minLiq(a.id, ini) : 0, lento = ini && !pausa && liq > limiteLento(), ab = aberto.has(a.id);
-  const et = a.etiquetas || [], chk = a.checklist || [], feitos = chk.filter(x => x.ok).length;
+  const liq = ini ? minLiq(a.id, ini, null, a.etapa_id) : 0, lento = ini && !pausa && liq > limiteLento(), ab = aberto.has(a.id);
+  const et = a.etiquetas || [], chk = a.checklist || [], feitos = chk.filter(x => x.ok).length, pend = (a.pendencias || []).filter(x => !x.ok).length;
   return `<article class="card ${lento ? 'lento' : ''} ${atrasado(a) ? 'atrasado' : ''} ${pausa ? 'pausado' : ''}" draggable="true" data-id="${a.id}">
     ${et.length ? `<div class="barras">${et.map(e => `<i style="background:${esc(e.cor)}" title="${esc(e.nome)}"></i>`).join('')}</div>` : ''}
     <div class="resumo"><span><b>${esc(a.clientes?.nome || 'Sem cliente')}</b> | ${esc(a.nome)}</span>
       <button class="mini" data-mais="${a.id}" aria-label="${ab ? 'Recolher' : 'Expandir'}">${ab ? '−' : '+'}</button></div>
-    ${chk.length || pausa ? `<div style="margin-top:4px">${chk.length ? `<span class="badge">☑ ${feitos}/${chk.length}</span>` : ''}${pausa ? `<span class="badge">⏸ ${esc(pausa.motivo)}</span>` : ''}</div>` : ''}
+    ${chk.length || pausa || pend ? `<div style="margin-top:4px">${chk.length ? `<span class="badge">☑ ${feitos}/${chk.length}</span>` : ''}${pend ? `<a class="badge" style="color:#b3261e" href="pendencias.html?c=${a.cliente_id}" onclick="event.stopPropagation()">⚠ ${pend} falta(m)</a>` : ''}${pausa ? `<span class="badge">⏸ ${esc(pausa.motivo)}</span>` : ''}</div>` : ''}
     ${ab ? `<dl class="det"><dt>Responsável</dt><dd>${esc(a.colaboradores?.nome || '—')}</dd>
       <dt>Arquiteto</dt><dd>${esc(a.arquitetos?.nome || '—')}</dd>
       <dt>Peças</dt><dd>${a.qtd_pecas ?? '—'}</dd>
@@ -51,7 +53,7 @@ function card(a) {
 
 function coluna(e) {
   const cs = A.filter(a => a.etapa_id === e.id);
-  return `<section class="col" data-etapa="${e.id}">
+  return `<section class="col" data-etapa="${e.id}" style="${e.cor ? `border-top:4px solid ${esc(e.cor)}` : ''}">
     <div class="cab">
       <span class="alca" draggable="true" data-alca="${e.id}" title="Arrastar para mudar a ordem da lista">⠿</span>
       <input class="nome-lista" value="${esc(e.nome)}" data-renomear="${e.id}" aria-label="Nome da lista">
@@ -67,7 +69,7 @@ function desenhar() {
   const q = quadro();
   if (!q) { $('#colunas').innerHTML = '<p>Nenhum quadro encontrado.</p>'; return; }
   $('#abas').innerHTML = Q.map(x => `<a href="kanban.html?quadro=${esc(x.slug)}" class="${x.id === q.id ? 'on' : ''}">${esc(x.nome)}</a>`).join('');
-  $('#colunas').innerHTML = E.filter(e => e.quadro_id === q.id).map(coluna).join('') +
+  $('#colunas').innerHTML = E.filter(e => e.quadro_id === q.id && !(TV && e.mostra_tv === false)).map(coluna).join('') +
     '<div class="col nova"><button class="add" id="addLista">+ Adicionar outra lista</button></div>';
   ligar();
 }
@@ -178,8 +180,8 @@ async function historico(id) {
   if (!data?.length || $('#dlg').dataset.id !== id) return;
   const nome = x => { const e = E.find(y => y.id === x); return e ? `${esc(Q.find(q => q.id === e.quadro_id)?.nome)} · ${esc(e.nome)}` : '(lista removida)'; };
   el.innerHTML = `<h3 style="font-size:.95rem;margin:0 0 6px">Histórico (horas úteis, sem pausas)</h3><ul class="hist">${data.map(m =>
-    `<li><span>${nome(m.etapa_id)}</span><b>${fmtMin(minLiq(id, m.entrou_em, m.saiu_em))}</b><small>${fmt(m.entrou_em)} → ${m.saiu_em ? fmt(m.saiu_em) : 'agora'}</small></li>`).join('')}</ul>
-    <p style="font-size:.82rem;margin:0 0 14px">Total desde o início: <b>${fmtMin(minLiq(id, data[0].entrou_em))}</b></p>`;
+    `<li><span>${nome(m.etapa_id)}</span><b>${fmtMin(minLiq(id, m.entrou_em, m.saiu_em, m.etapa_id))}</b><small>${fmt(m.entrou_em)} → ${m.saiu_em ? fmt(m.saiu_em) : 'agora'}</small></li>`).join('')}</ul>
+    <p style="font-size:.82rem;margin:0 0 14px">Total desde o início: <b>${fmtMin(data.reduce((x, m) => x + minLiq(id, m.entrou_em, m.saiu_em, m.etapa_id), 0))}</b></p>`;
 }
 
 function abrir(id, listaInicial) {
@@ -196,6 +198,7 @@ function abrir(id, listaInicial) {
     .map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('')}</optgroup>`).join('');
   f.lista.value = a.etapa_id;
   ETQ = [...(a.etiquetas || [])]; CHK = (a.checklist || []).map(x => ({ ...x })); renderEtq(); renderChk();
+  $('#etqSel').innerHTML = TAGS.length ? TAGS.map(t => `<option value="${t.id}">${esc(t.nome)}</option>`).join('') : '<option value="">Nenhuma tag cadastrada</option>';
   $('#dlg').dataset.id = id || ''; $('#dlg').showModal();
   if (id) { renderPausa(id); renderComs(id); }
   historico(id);
@@ -205,8 +208,8 @@ function abrir(id, listaInicial) {
 $('#lista').addEventListener('change', () => { const r = respDaLista($('#lista').value); if (r) $('#selResp').value = r; });
 
 const enterVira = (campo, botao) => $(campo).addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); $(botao).click(); } });
-enterVira('#etqNome', '#etqAdd'); enterVira('#chkTxt', '#chkAdd'); enterVira('#comTxt', '#comAdd');
-$('#etqAdd').onclick = () => { const n = $('#etqNome').value.trim(); if (n) { ETQ.push({ nome: n, cor: $('#etqCor').value }); $('#etqNome').value = ''; renderEtq(); } };
+enterVira('#chkTxt', '#chkAdd'); enterVira('#comTxt', '#comAdd');
+$('#etqAdd').onclick = () => { const t = TAGS.find(x => x.id === $('#etqSel').value); if (t && !ETQ.some(e => e.nome === t.nome)) { ETQ.push({ nome: t.nome, cor: t.cor }); renderEtq(); } };
 $('#chkAdd').onclick = () => { const t = $('#chkTxt').value.trim(); if (t) { CHK.push({ t, ok: false }); $('#chkTxt').value = ''; renderChk(); } };
 $('#comAdd').onclick = async () => {
   const texto = $('#comTxt').value.trim(), id = $('#dlg').dataset.id; if (!texto || !id) return;

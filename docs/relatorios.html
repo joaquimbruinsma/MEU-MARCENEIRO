@@ -58,7 +58,7 @@ async function carregar() {
 function desenhar() {
   const util = $('ft').value === 'util', dias = +$('fp').value, agora = new Date();
   const ini = dias ? new Date(+agora - dias * 864e5) : new Date(0);
-  const mins = m => { const b = m.saiu_em || agora; return util ? minLiq(m.ambiente_id, m.entrou_em, b) : Math.round((new Date(b) - new Date(m.entrou_em)) / 6e4); };
+  const mins = m => { const b = m.saiu_em || agora; return util ? minLiq(m.ambiente_id, m.entrou_em, b, m.etapa_id) : Math.round((new Date(b) - new Date(m.entrou_em)) / 6e4); };
   const etapaDe = id => E.find(e => e.id === id);
   const noQuadro = m => !$('fq').value || etapaDe(m.etapa_id)?.quadro_id === $('fq').value;
   const periodo = M.filter(m => new Date(m.saiu_em || agora) >= ini && noQuadro(m));

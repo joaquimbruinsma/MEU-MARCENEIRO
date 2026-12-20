@@ -12,7 +12,11 @@
 .dois .painel{margin:0}
 .item{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--linha);border-radius:6px;margin-bottom:8px}
 .item input,.item select{margin:0}
-.col-item{display:grid;grid-template-columns:76px 1fr 170px 90px auto;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--linha);border-radius:6px;margin-bottom:8px}
+.col-item{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px 10px;border:1px solid var(--linha);border-radius:6px;margin-bottom:8px}
+.col-item>input{flex:1;min-width:150px}
+.col-item select{width:auto}
+.sw{display:flex;align-items:center;gap:4px;margin:0;font-size:.82rem;white-space:nowrap}
+.sw input{width:auto;margin:0}
 .col-item input,.col-item select{margin:0}
 .col-item small{color:#5b6470}
 .btn.mini{padding:4px 9px;font-size:.8rem}
@@ -47,7 +51,7 @@ $('abas').innerHTML = `<a href="configuracoes.html" class="${k === 'quadros' ? '
 async function carregarTudo() {
   const r = await Promise.all([
     db.from('quadros').select('id,nome,slug,ordem').order('ordem'),
-    db.from('etapas').select('id,nome,quadro_id,ordem,setor').eq('arquivada', false).order('ordem'),
+    db.from('etapas').select('id,nome,quadro_id,ordem,setor,cor,mostra_tv,conta_tempo').eq('arquivada', false).order('ordem'),
     db.from('ambientes').select('etapa_id'),
     db.from('colaboradores').select('setor'),
     db.from('jornada').select('dia,trabalha,manha_inicio,manha_fim,tarde_inicio,tarde_fim')
@@ -93,6 +97,7 @@ function quadros() {
   };
 }
 
+const CORES_COL = [['Sem cor', ''], ['Cinza', '#8a8f9a'], ['Azul claro', '#5aa9d6'], ['Azul', '#3b6fb6'], ['Amarelo', '#c99a1f'], ['Verde', '#2f8f5b'], ['Roxo', '#7a4fa3'], ['Vermelho', '#b3261e']];
 // ---------- Colunas ----------
 function colunas() {
   if (!Q.length) { $('conteudo').innerHTML = '<p>Nenhum quadro cadastrado.</p>'; return; }
@@ -108,6 +113,9 @@ function colunas() {
       ${es.map((e, i) => `<div class="col-item">${setas(i, es.length)}
         <input value="${esc(e.nome)}" data-nome="${e.id}" aria-label="Nome da coluna">
         <select data-setor="${e.id}" aria-label="Setor">${opt(e.setor)}</select>
+        <select data-cor="${e.id}" aria-label="Cor">${CORES_COL.map(([nm, hx]) => `<option value="${hx}"${(e.cor || '') === hx ? ' selected' : ''}>${nm}</option>`).join('')}</select>
+        <label class="sw"><input type="checkbox" data-tv="${e.id}" ${e.mostra_tv !== false ? 'checked' : ''}>TV</label>
+        <label class="sw"><input type="checkbox" data-tempo="${e.id}" ${e.conta_tempo !== false ? 'checked' : ''}>Conta tempo</label>
         <small>${n(e.id)} cartão(ões)</small>
         <button class="btn sec mini" data-rm="${e.id}">Remover</button></div>`).join('') || '<p>Este quadro ainda não tem colunas.</p>'}
     </div>
@@ -115,13 +123,16 @@ function colunas() {
       <label>Nome<input name="nome" required></label>
       <label>Setor responsável<select name="setor">${opt('')}</select></label>
       <button class="btn" style="width:100%">Adicionar</button></form></div>
-    <p class="nota">O setor define o responsável automático: quando um cartão entra na coluna, assume o primeiro colaborador cadastrado nesse setor. Vale para os próximos movimentos, não muda cartões que já estão lá.</p>`;
+    <p class="nota"><b>TV</b>: a coluna aparece no Modo TV. <b>Conta tempo</b>: desmarque nas listas de espera (por exemplo, Aguardando) para o tempo parado ali não entrar nos cálculos. O setor define o responsável automático: quando um cartão entra na coluna, assume o primeiro colaborador cadastrado nesse setor. Vale para os próximos movimentos, não muda cartões que já estão lá.</p>`;
 
   $('selq').onchange = () => location.href = 'configuracoes.html?p=colunas&q=' + $('selq').value;
   document.querySelectorAll('[data-nome]').forEach(i => i.onchange = () =>
     i.value.trim() ? atualizar(db.from('etapas').update({ nome: i.value.trim() }).eq('id', i.dataset.nome)) : desenhar());
   document.querySelectorAll('[data-setor]').forEach(s => s.onchange = () =>
     atualizar(db.from('etapas').update({ setor: s.value || null }).eq('id', s.dataset.setor)));
+  document.querySelectorAll('[data-cor]').forEach(s => s.onchange = () => atualizar(db.from('etapas').update({ cor: s.value || null }).eq('id', s.dataset.cor)));
+  document.querySelectorAll('[data-tv]').forEach(c => c.onchange = () => atualizar(db.from('etapas').update({ mostra_tv: c.checked }).eq('id', c.dataset.tv)));
+  document.querySelectorAll('[data-tempo]').forEach(c => c.onchange = () => atualizar(db.from('etapas').update({ conta_tempo: c.checked }).eq('id', c.dataset.tempo)));
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const [i, d] = b.dataset.m.split(',').map(Number); reordenar('etapas', es, i, d); });
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
     if (n(b.dataset.rm)) return alert('Mova ou exclua os cartões desta coluna antes de removê-la.');
